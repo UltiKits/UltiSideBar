@@ -8,8 +8,9 @@ Copy your custom translations to `plugins/UltiTools/pluginConfig/UltiSideBar/mes
 using the keys below. Convert `§a` to `<green>`, for example, while keeping `%PlaceholderAPI%`
 placeholders unchanged. Apply changes with `/ul reload UltiSideBar`. For the built-in layout, the
 old `sidebar_default_lines` contains 12 newline-separated rows; blank rows are fixed separators,
-and non-blank rows map to the layout keys in order. To give everyone the same layout, configure
-`title` and `lines` directly in `config/sidebar.yml` instead.
+and non-blank rows map to the layout keys in order. Fresh files leave `title` and `lines` set to `null`
+to use the built-in layout; exact historical factory values still select it as well. To give everyone the
+same layout, configure `title` and `lines` directly in `config/sidebar.yml` instead.
 
 | 6.x key | 7.x key | Original Chinese text | Original English text |
 | --- | --- | --- | --- |

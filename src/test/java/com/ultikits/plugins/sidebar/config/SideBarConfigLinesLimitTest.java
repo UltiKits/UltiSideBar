@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * UltiKits/UltiSideBar#31: more than fifteen {@code lines} are refused and named at load, by design.
- * The limit is declared with {@code @Size(min = 1, max = 15)}; the framework checks every
+ * The limit is declared with {@code @Size(max = 15)}; the framework checks every
  * {@code @Size}/{@code @Range} bound while it loads the file and refuses the module, naming the field, the
  * count written and the bounds, without rewriting the operator's file. Nothing is dropped silently.
  * This pins that behaviour with the framework's real config init on a temporary folder.
@@ -59,7 +59,7 @@ class SideBarConfigLinesLimitTest {
 
         assertThatThrownBy(this::load).isInstanceOf(ConfigurationException.class)
                 .hasMessageContaining("Module 'UltiSideBar' refused to load")
-                .hasMessageContaining("field 'lines' size 16 is out of bounds [1, 15]")
+                .hasMessageContaining("field 'lines' size 16 is out of bounds [0, 15]")
                 .hasMessageContaining("The file was not modified");
 
         assertThat(Files.readAllBytes(file().toPath())).as("the operator's file").isEqualTo(before);

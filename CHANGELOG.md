@@ -12,7 +12,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Requires UltiTools-API 7.1.0 (`api-version: 710`), Paper 26.3 and Java 25. If using
   PlaceholderAPI, install 2.12.3 or later; 2.11.6 does not load on Paper 26.3.
 - With `language: auto`, two players can see the built-in sidebar in different languages at the same time.
-  Missing and exact historical factory values use that layout; edited `title` and `lines` are kept as written.
+  Fresh installations generate `title: null` and `lines: null`. Null, missing and exact historical factory values
+  use the built-in layout; edited `title` and `lines` are kept as written.
   UltiSideBar does not write translated layout values back to `sidebar.yml` on startup or reload.
   Explicit `lines: []` still warns and uses the built-in lines without replacing the stored list.
 - Legacy `lang/` translations are not imported. Follow the [key mapping](docs/migration-6x-to-7x.md),
@@ -25,8 +26,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - UltiSideBar changes no preference data format and stores no item stacks. Before rolling back the
   server, restore any item data written by other 7.x modules from a 6.x-compatible backup.
 - 需要 UltiTools-API 7.1.0、Paper 26.3 和 Java 25。PlaceholderAPI 可选，最低 2.12.3；2.11.6 不兼容 Paper 26.3。
-  `language: auto` 时各玩家看到自己的语言；模块不再保存布局译文，服主改过的字段保留原值。
+  首次安装生成 `title: null` 和 `lines: null`；`language: auto` 时各玩家看到自己的语言。
+  模块不再保存布局译文，服主改过的字段保留原值。
   请按[键对照表](docs/migration-6x-to-7x.md)手动迁移 `lang/` 的修改到新的 `messages/` 覆盖文件。
+
+### Fixed
+
+- Sidebar rows keep refreshing after a player respawns or changes worlds.
+- 玩家重生或切换世界后，侧栏继续刷新。
 
 ## [2.0.0] - 2026-10-21
 

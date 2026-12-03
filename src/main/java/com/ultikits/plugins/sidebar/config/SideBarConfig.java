@@ -7,7 +7,7 @@ import java.util.List;
 import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntity;
 import com.ultikits.ultitools.annotations.ConfigEntry;
-import com.ultikits.ultitools.annotations.config.NotEmpty;
+import com.ultikits.ultitools.annotations.config.Pattern;
 import com.ultikits.ultitools.annotations.config.Range;
 import com.ultikits.ultitools.annotations.config.Size;
 
@@ -34,19 +34,20 @@ public class SideBarConfig extends AbstractConfigEntity {
     @ConfigEntry(path = "enabled", comment = "{sidebar.config.comment.enabled}")
     private boolean enabled = true;
 
-    @NotEmpty
+    @Pattern(regex = "(?s).*[^\\x00-\\x20].*")
     @Size(min = 1, max = 32)
-    @ConfigEntry(path = "title", comment = "{sidebar.config.comment.title}")
-    private String title = SHIPPED_TITLE;
+    @ConfigEntry(path = "title", comment = "{sidebar.config.comment.title}",
+            previousComments = {"Sidebar title (supports colour codes and placeholders)", "侧边栏标题（支持颜色代码和变量）"})
+    private String title;
 
     @Range(min = 1, max = 1200)
     @ConfigEntry(path = "update-interval", comment = "{sidebar.config.comment.update_interval}")
     private int updateInterval = 20;
 
-    @NotEmpty
-    @Size(min = 1, max = 15)
-    @ConfigEntry(path = "lines", comment = "{sidebar.config.comment.lines}")
-    private List<String> lines = new ArrayList<>(SHIPPED_LINES);
+    @Size(max = 15)
+    @ConfigEntry(path = "lines", comment = "{sidebar.config.comment.lines}",
+            previousComments = {"Sidebar lines (supports PlaceholderAPI placeholders)", "侧边栏内容（支持 PlaceholderAPI 变量）"})
+    private List<String> lines;
 
     @ConfigEntry(path = "world-blacklist", comment = "{sidebar.config.comment.world_blacklist}")
     private List<String> worldBlacklist = Collections.singletonList("world_event");
@@ -59,11 +60,11 @@ public class SideBarConfig extends AbstractConfigEntity {
     }
 
     public boolean hasBuiltInTitle() {
-        return SHIPPED_TITLE.equals(title) || ENGLISH_TITLE.equals(title);
+        return title == null || SHIPPED_TITLE.equals(title) || ENGLISH_TITLE.equals(title);
     }
 
     public boolean hasBuiltInLines() {
-        return SHIPPED_LINES.equals(lines) || FIRST_SHIPPED_LINES.equals(lines)
+        return lines == null || lines.isEmpty() || SHIPPED_LINES.equals(lines) || FIRST_SHIPPED_LINES.equals(lines)
                 || SECOND_SHIPPED_LINES.equals(lines) || ENGLISH_LINES.equals(lines);
     }
 

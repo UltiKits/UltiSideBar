@@ -41,26 +41,14 @@ Requires **UltiTools-API 7.1.0 or later**, Paper 26.3 and Java 25. An older fram
 # 启用侧边栏
 enabled: true
 
-# 侧边栏标题（支持颜色代码和变量）
-title: "&6&l我的服务器"
+# 侧边栏标题：null 或留空使用本语言内置标题；填写则全服使用该标题
+title: null
 
 # 更新间隔（tick，20 tick = 1秒）
 update-interval: 20
 
-# 侧边栏内容（支持 PlaceholderAPI 变量）
-lines:
-  - "&7欢迎, &f%player_name%"
-  - ""
-  - "&e在线人数: &f%server_online%/%server_max_players%"
-  - "&e世界: &f%player_world%"
-  - ""
-  - "&e金币: &f%vault_eco_balance_formatted%"
-  - "&ePing: &f%player_ping%ms"
-  - ""
-  - "&7服务器时间"
-  - "&f%server_time_HH:mm:ss%"
-  - ""
-  - "&6play.example.com"
+# 侧边栏内容：null 或留空使用本语言内置内容；填写则全服使用该列表
+lines: null
 
 # 禁用侧边栏的世界
 world-blacklist:
@@ -70,11 +58,13 @@ world-blacklist:
 default-enabled: true
 ```
 
-`lines` 最多 15 行。写得更多时，UltiTools 会在加载时拒绝加载本模块，并在控制台指出字段 `lines`、实际行数和上限 `[1, 15]`，
+例如，将 `title` 设置为 `'&6&l生存服'`，将 `lines` 设置为 `['&7欢迎, &f%player_name%']`，即可为所有玩家使用这套自定义布局。
+
+`lines` 最多 15 行。写得更多时，UltiTools 会在加载时拒绝加载本模块，并在控制台指出字段 `lines`、实际行数和上限 `[0, 15]`，
 配置文件不会被改写；删减到 15 行以内后重启即可。这是按设计的行为：多出的行既不会被悄悄丢弃，也不会被自动截断。
 
 `lines` takes at most 15 lines. If more are written, UltiTools refuses to load this module at start-up and the console names the
-field `lines`, the number of lines written and the limit `[1, 15]`; the file is not rewritten. Reduce it to 15 lines or fewer and
+field `lines`, the number of lines written and the limit `[0, 15]`; the file is not rewritten. Reduce it to 15 lines or fewer and
 restart. This is by design: extra lines are neither dropped silently nor cut automatically.
 
 ### Custom translations / 自定义翻译
@@ -90,7 +80,7 @@ keys and MiniMessage tags instead of legacy colour codes. Apply the changes with
 The old `lang/` files are not imported automatically. JAR replacements require a server restart.
 
 The module no longer saves translated `title` or `lines` to `config/sidebar.yml`. Each field is built-in when
-missing or exactly equal to a historic Chinese or English factory value (the whole list for `lines`). If you edit
+missing, `null` (the generated default), or exactly equal to a historic Chinese or English factory value (the whole list for `lines`). If you edit
 a field, your value is used for every player and is not overwritten. The framework still supplies missing settings
 on startup and maintains generated comments. `lines: []` still warns and uses built-in rows in memory.
 
@@ -102,7 +92,7 @@ on startup and maintains generated comments. `lines: []` still warns and uses bu
 `plugins/UltiTools/pluginConfig/UltiSideBar/messages/<locale>.yml`，改用新键和 MiniMessage 标签，
 再执行 `/ul reload UltiSideBar`。旧文件不会自动导入；更换 JAR 必须重启服务器。
 
-模块不再把译文写回 `config/sidebar.yml`。缺省或完全等于历史中、英文出厂值的 `title`、`lines`
+模块不再把译文写回 `config/sidebar.yml`。缺省、为 `null`（首次生成的默认值）或完全等于历史中、英文出厂值的 `title`、`lines`
 各自按内置显示（`lines` 必须整列表相等）；手改值则所有玩家原样使用，不会被覆盖。框架仍会在启动时
 补齐缺省键并维护生成注释。`lines: []` 仍会告警，并仅在内存中使用内置内容。
 

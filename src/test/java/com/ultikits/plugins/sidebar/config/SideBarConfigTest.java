@@ -23,10 +23,10 @@ class SideBarConfigTest {
         }
 
         @Test
-        @DisplayName("Should recognize the persisted Java default as a built-in title")
+        @DisplayName("Should use the built-in title when unset")
         void title() {
             SideBarConfig config = createRealConfig();
-            assertThat(config.getTitle()).isEqualTo("&6&l我的服务器");
+            assertThat(config.getTitle()).isNull();
             assertThat(config.hasBuiltInTitle()).isTrue();
         }
 
@@ -38,11 +38,11 @@ class SideBarConfigTest {
         }
 
         @Test
-        @DisplayName("Should have default lines")
+        @DisplayName("Should use the built-in lines when unset")
         void lines() {
             SideBarConfig config = createRealConfig();
-            assertThat(config.getLines()).isNotEmpty();
-            assertThat(config.getLines()).contains("&7欢迎, &f%player_name%");
+            assertThat(config.getLines()).isNull();
+            assertThat(config.hasBuiltInLines()).isTrue();
         }
 
         @Test

@@ -103,6 +103,11 @@ public class SideBarService {
      * Initialize the sidebar service.
      */
     public void init() {
+        List<String> lines = config.getLines();
+        if (lines != null && lines.isEmpty()) {
+            plugin.getLogger().warn(logText("sidebar.log.empty_lines"));
+        }
+
         // Initialize data operator for persistent storage
         dataOperator = plugin.getDataOperator(SideBarPreference.class);
 

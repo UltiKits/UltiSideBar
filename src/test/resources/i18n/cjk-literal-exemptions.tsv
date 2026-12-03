@@ -9,3 +9,5 @@ src/main/java/com/ultikits/plugins/sidebar/config/SideBarConfig.java	&7服务器
 src/main/java/com/ultikits/plugins/sidebar/config/SideBarConfig.java	&e世界: &f%world_name%	Persisted historical factory template; matched exactly to select the per-player Messages layout, never written back as a translation.
 src/main/java/com/ultikits/plugins/sidebar/config/SideBarConfig.java	&e世界: &f%player_world%	Persisted historical factory template; matched exactly to select the per-player Messages layout, never written back as a translation.
 src/main/java/com/ultikits/plugins/sidebar/config/SideBarConfig.java	&6&l我的服务器	Persisted historical factory template; matched exactly to select the per-player Messages layout, never written back as a translation.
+src/main/java/com/ultikits/plugins/sidebar/config/SideBarConfig.java	侧边栏标题（支持颜色代码和变量）	Former generated comment; matched exactly when refreshing framework comments.
+src/main/java/com/ultikits/plugins/sidebar/config/SideBarConfig.java	侧边栏内容（支持 PlaceholderAPI 变量）	Former generated comment; matched exactly when refreshing framework comments.

@@ -3,6 +3,7 @@ package com.ultikits.plugins.sidebar.config;
 import com.ultikits.plugins.sidebar.UltiSideBar;
 import com.ultikits.plugins.sidebar.service.SideBarService;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.config.document.ConfigDocument;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import net.kyori.adventure.text.Component;
@@ -53,7 +54,11 @@ class SideBarLayoutTest {
     @Test
     void showsTheDefaultInEachPlayersLanguageWithoutWritingItBack(ServerMock server) throws Exception {
         useClientLanguage(server);
+        Files.delete(configFile());
+        new SideBarConfig().init(module);
         var before = storedEntries();
+        assertThat(before).containsEntry("title", null).containsEntry("lines", null);
+        module.reloadSelf();
         var english = show(server, "English", Locale.US);
         var chinese = show(server, "Chinese", Locale.SIMPLIFIED_CHINESE);
 
@@ -71,6 +76,34 @@ class SideBarLayoutTest {
         module.reloadSelf();
         assertStoredEntries(before);
         assertThat(title(english)).isNotEqualTo(title(chinese));
+    }
+
+    @Test
+    void clearingCustomOverridesAtReloadRestoresLocalizedLayout(ServerMock server) throws Exception {
+        useClientLanguage(server);
+        var yaml = ConfigDocument.parse(Files.readString(configFile()));
+        yaml.set(List.of("title"), "&6Operator title");
+        yaml.set(List.of("lines"), List.of("&aOperator line"));
+        Files.writeString(configFile(), yaml.render());
+        module.reloadSelf();
+
+        var english = show(server, "ResetEnglish", Locale.US);
+        var chinese = show(server, "ResetChinese", Locale.SIMPLIFIED_CHINESE);
+        assertThat(title(english)).isEqualTo(title(chinese)).isEqualTo(Component.text("Operator title", NamedTextColor.GOLD));
+        assertRow(english, "&aOperator line", 1);
+        assertRow(chinese, "&aOperator line", 1);
+
+        yaml.set(List.of("title"), null);
+        yaml.set(List.of("lines"), null);
+        Files.writeString(configFile(), yaml.render());
+        var before = storedEntries();
+        module.reloadSelf();
+
+        assertThat(title(english)).isEqualTo(Component.text("My Server", NamedTextColor.GOLD, TextDecoration.BOLD));
+        assertThat(title(chinese)).isEqualTo(Component.text("我的服务器", NamedTextColor.GOLD, TextDecoration.BOLD));
+        assertRow(english, "&eWorld: &f%player_world%", 9);
+        assertRow(chinese, "&e世界: &f%player_world%", 9);
+        assertStoredEntries(before);
     }
 
     @Test
@@ -172,7 +205,7 @@ class SideBarLayoutTest {
         var player = show(server, "EmptyLayout", Locale.SIMPLIFIED_CHINESE);
         assertThat(title(player)).isEqualTo(Component.text("My Server!", NamedTextColor.GOLD, TextDecoration.BOLD));
         assertRow(player, "&e世界: &f%player_world%", 9);
-        assertThat(config.getLines()).containsExactlyElementsOf(CHINESE_LAYOUT);
+        assertThat(config.getLines()).isEmpty();
         assertStoredEntries(before);
     }
 
@@ -228,11 +261,11 @@ class SideBarLayoutTest {
         }
     }
 
-    private Map<String, Object> storedEntries() {
-        return YamlConfiguration.loadConfiguration(configFile().toFile()).getValues(true);
+    private Map<String, Object> storedEntries() throws Exception {
+        return ConfigDocument.parse(Files.readString(configFile())).toPlain();
     }
 
-    private void assertStoredEntries(Map<String, Object> before) {
+    private void assertStoredEntries(Map<String, Object> before) throws Exception {
         assertThat(storedEntries()).containsAllEntriesOf(before);
     }
 
