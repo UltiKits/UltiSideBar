@@ -2,7 +2,11 @@ package com.ultikits.plugins.sidebar;
 
 import com.ultikits.plugins.sidebar.service.SideBarService;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.UltiToolsModule;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 /**
  * UltiSideBar - Customizable sidebar scoreboard.
@@ -21,6 +25,9 @@ import com.ultikits.ultitools.annotations.UltiToolsModule;
 @UltiToolsModule(scanBasePackages = {"com.ultikits.plugins.sidebar"})
 public class UltiSideBar extends UltiToolsPlugin {
 
+    @Autowired
+    private Messages messages;
+
     @Override
     public boolean registerSelf() {
         SideBarService sideBarService = getContext().getBean(SideBarService.class);
@@ -29,7 +36,7 @@ public class UltiSideBar extends UltiToolsPlugin {
             sideBarService.scheduleOtherSidebarNotice();
         }
 
-        getLogger().info(i18n("sidebar_enabled"));
+        logLifecycle("sidebar.lifecycle.enabled");
         return true;
     }
 
@@ -40,7 +47,7 @@ public class UltiSideBar extends UltiToolsPlugin {
             sideBarService.shutdown();
         }
 
-        getLogger().info(i18n("sidebar_disabled"));
+        logLifecycle("sidebar.lifecycle.disabled");
     }
 
     /**
@@ -53,6 +60,10 @@ public class UltiSideBar extends UltiToolsPlugin {
         if (sideBarService != null) {
             sideBarService.reload();
         }
-        getLogger().info(i18n("sidebar_reloaded"));
+        logLifecycle("sidebar.lifecycle.reloaded");
+    }
+
+    private void logLifecycle(String key) {
+        getLogger().info(PlainTextComponentSerializer.plainText().serialize(messages.render(messages.key(key), Audience.empty())));
     }
 }

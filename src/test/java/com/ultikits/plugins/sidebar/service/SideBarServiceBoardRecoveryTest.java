@@ -1,31 +1,26 @@
 package com.ultikits.plugins.sidebar.service;
 
-import com.ultikits.plugins.sidebar.UltiSideBarTestHelper;
+import com.ultikits.plugins.sidebar.UltiSideBar;
 import com.ultikits.plugins.sidebar.config.SideBarConfig;
-import com.ultikits.plugins.sidebar.data.SideBarPreference;
-import com.ultikits.ultitools.interfaces.DataOperator;
-import com.ultikits.ultitools.interfaces.Query;
-
-import org.bukkit.Bukkit;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import org.bukkit.entity.Player;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
-import org.bukkit.scoreboard.ScoreboardManager;
-import org.junit.jupiter.api.AfterEach;
+import org.bukkit.scoreboard.Scoreboard;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
 
-import java.util.Arrays;
-import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -41,57 +36,27 @@ import static org.mockito.Mockito.verify;
  * 且内容变化只重置本模块自己的行，不影响其他插件在同一计分板上的分数。
  */
 @DisplayName("SideBarService recovers when another plugin changes its board (#30)")
+@UltiToolsTest(value = UltiSideBar.class, config = @ConfigOverride(
+        module = UltiSideBar.class, entity = SideBarConfig.class, key = "default-enabled", value = "false"))
 class SideBarServiceBoardRecoveryTest {
 
+    @Autowired
     private SideBarService service;
+    @Autowired
     private SideBarConfig config;
     private Player player;
-    private UUID playerUuid;
     private FakeObjectives.Board board;
-    private MockedStatic<Bukkit> bukkitMock;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
-    void setUp() throws Exception {
-        UltiSideBarTestHelper.setUp();
-        config = mock(SideBarConfig.class);
-        lenient().when(config.isEnabled()).thenReturn(true);
-        lenient().when(config.isDefaultEnabled()).thenReturn(true);
-        lenient().when(config.getTitle()).thenReturn("&6&lTest Server");
-        lenient().when(config.getUpdateInterval()).thenReturn(20);
-        lenient().when(config.getLines()).thenReturn(Arrays.asList("Line 1", "Line 2"));
-        lenient().when(config.getWorldBlacklist()).thenReturn(Collections.<String>emptyList());
-
-        DataOperator<SideBarPreference> dataOperator = mock(DataOperator.class);
-        Query<SideBarPreference> query = mock(Query.class);
-        lenient().when(dataOperator.query()).thenReturn(query);
-        lenient().when(query.where(anyString())).thenReturn(query);
-        lenient().when(query.eq(org.mockito.ArgumentMatchers.any())).thenReturn(query);
-        lenient().when(query.list()).thenReturn(Collections.<SideBarPreference>emptyList());
-
-        service = new SideBarService();
-        UltiSideBarTestHelper.setField(service, "plugin", UltiSideBarTestHelper.getMockPlugin());
-        UltiSideBarTestHelper.setField(service, "config", config);
-        UltiSideBarTestHelper.setField(service, "dataOperator", dataOperator);
-        UltiSideBarTestHelper.setField(service, "bukkitPlugin", mock(org.bukkit.plugin.Plugin.class));
-
-        playerUuid = UUID.randomUUID();
-        player = UltiSideBarTestHelper.createMockPlayer("TestPlayer", playerUuid);
-
+    void setUp(ServerMock server) throws Exception {
+        config.setTitle("&6&lTest Server");
+        config.setLines(List.of("Line 1", "Line 2"));
+        player = server.addPlayer();
         board = FakeObjectives.board();
-        org.bukkit.scoreboard.Scoreboard mainBoard = FakeScoreboards.board();
-        ScoreboardManager manager = mock(ScoreboardManager.class);
-        lenient().when(manager.getMainScoreboard()).thenReturn(mainBoard);
-        lenient().when(manager.getNewScoreboard()).thenReturn(board.scoreboard);
-        bukkitMock = mockStatic(Bukkit.class);
-        bukkitMock.when(Bukkit::getScoreboardManager).thenReturn(manager);
-        bukkitMock.when(Bukkit::getOnlinePlayers).thenReturn(Collections.singletonList(player));
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        bukkitMock.close();
-        UltiSideBarTestHelper.tearDown();
+        var boards = SideBarService.class.getDeclaredField("playerScoreboards");
+        boards.setAccessible(true);
+        ((Map<UUID, Scoreboard>) boards.get(service)).put(player.getUniqueId(), board.scoreboard);
     }
 
     private Objective sidebar() {
@@ -106,6 +71,34 @@ class SideBarServiceBoardRecoveryTest {
         assertThat(sidebar()).isNotNull();
         assertThat(board.slots.get(DisplaySlot.SIDEBAR)).isSameAs(sidebar());
         assertThat(FakeObjectives.linesOf(board, sidebar())).containsExactly("Line 1", "Line 2");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void absentInMemoryLinesDoNotRewriteTheCurrentScores(boolean missing) {
+        service.enableSidebar(player);
+        board.scoreWrites = 0;
+        config.setLines(missing ? null : List.of());
+
+        service.updateSidebar(player);
+
+        assertThat(FakeObjectives.linesOf(board, sidebar())).containsExactly("Line 1", "Line 2");
+        assertThat(board.scoreWrites).isZero();
+    }
+
+    @Test
+    void aRejectedTitleOrScoreDoesNotPreventOtherRowsFromRendering() {
+        service.enableSidebar(player);
+        var previousTitle = sidebar().displayName();
+        config.setTitle("New title");
+        config.setLines(List.of("Invalid", "Valid"));
+        board.rejectTitle = true;
+        board.rejectedScore = "Invalid";
+
+        service.updateSidebar(player);
+
+        assertThat(sidebar().displayName()).isEqualTo(previousTitle);
+        assertThat(FakeObjectives.linesOf(board, sidebar())).containsExactly("Valid");
     }
 
     @Test
@@ -184,7 +177,7 @@ class SideBarServiceBoardRecoveryTest {
         board.put(foreign, "Line 1", 7);
         board.put(foreign, "Other plugin's entry", 3);
 
-        lenient().when(config.getLines()).thenReturn(Arrays.asList("Line A", "Line 2"));
+        config.setLines(List.of("Line A", "Line 2"));
         service.updateSidebar(player);
 
         assertThat(FakeObjectives.linesOf(board, sidebar())).containsExactly("Line A", "Line 2");
@@ -201,7 +194,7 @@ class SideBarServiceBoardRecoveryTest {
         board.put(foreign, "Line 1", 7);
 
         service.clearCache();
-        lenient().when(config.getLines()).thenReturn(Arrays.asList("Line A", "Line B"));
+        config.setLines(List.of("Line A", "Line B"));
         service.updateSidebar(player);
 
         assertThat(FakeObjectives.linesOf(board, sidebar())).containsExactly("Line A", "Line B");

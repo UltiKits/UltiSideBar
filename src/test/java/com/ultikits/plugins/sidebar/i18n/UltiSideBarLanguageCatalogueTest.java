@@ -4,10 +4,10 @@ import com.ultikits.plugins.sidebar.UltiSideBar;
 import com.ultikits.plugins.sidebar.i18n.I18nSourceScanner.KeySite;
 import com.ultikits.plugins.sidebar.i18n.I18nSourceScanner.SiteKind;
 import com.ultikits.plugins.sidebar.i18n.I18nSourceScanner.SourceFile;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.command.CmdParam;
 import com.ultikits.ultitools.annotations.command.CmdSuggest;
-import com.ultikits.ultitools.entities.Language;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -17,9 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.Reader;
 import java.io.StringReader;
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,18 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Language guard 1: every key this module hands to the catalogue exists in every catalogue the
  * framework would load, and every catalogue entry is reachable from the source.
- * <p>
- * A missing key renders as the key itself and logs nothing ({@code Language#getLocalizedText}), so
- * without this test the defect is silent. A catalogue entry no code can produce is the other half
- * of the same class: text that was written to be shown and never is (UltiKits/UltiBackup#15).
- * <p>
- * Fidelity: catalogues are parsed by the framework's own {@link Language} ({@code fromYaml}
- * flattens nested YAML with {@code getKeys(true)} and keeps only string leaves; JSON goes through
- * its Gson constructor), located where {@code UltiToolsPlugin#loadLanguageFromJar} looks (the
- * module's own code source, {@code lang/<code><ext>}), in the framework's own extension order
- * (read from {@code UltiToolsPlugin.LANGUAGE_EXTENSIONS}). Nothing about the loader is copied.
- * <p>
- * Module catalogue tests are maintained separately; shared properties do not imply byte-identical copies.
+ * The resource scan checks packaged YAML; the in-process tests exercise the actual message engine.
  */
 @DisplayName("Language guard 1: catalogue keys")
 class UltiSideBarLanguageCatalogueTest {
@@ -70,20 +57,10 @@ class UltiSideBarLanguageCatalogueTest {
      * entry: its callers are themselves {@code i18n(} calls and are checked one by one.
      */
     static final List<DynamicSite> DYNAMIC_KEY_SITES = Collections.unmodifiableList(Arrays.<DynamicSite>asList(
-            // UltiBackup's single entry, for shape:
-            // new DynamicSite("src/main/java/com/ultikits/plugins/backup/entity/BackupMetadata.java",
-            //         "getReasonKey()",
-            //         "BackupMetadata#getReasonKey maps the five stored reason codes to their keys and "
-            //                 + "everything else to backup.reason.unknown",
-            //         "backup.reason.manual", "backup.reason.auto", "backup.reason.death",
-            //         "backup.reason.quit", "backup.reason.admin", "backup.reason.unknown")
             new DynamicSite("src/main/java/com/ultikits/plugins/sidebar/service/SideBarService.java",
-                    "::getLocalizedText",
-                    "SideBarService#init passes the jar catalogue's getLocalizedText (ConfigTextDefaults#jarLanguage) to "
-                            + "SideBarConfig#materializeText, which asks it for exactly TITLE_KEY and LINES_KEY ("
-                            + "config text written in the server's language, "
-                            + "from the module jar's own catalogue)",
-                    "sidebar_default_title", "sidebar_default_lines")
+                    "key", "The default layout's ordered rows, excluding blank lines",
+                    "sidebar.layout.welcome", "sidebar.layout.online", "sidebar.layout.world", "sidebar.layout.balance",
+                    "sidebar.layout.ping", "sidebar.layout.time_label", "sidebar.layout.time", "sidebar.layout.address")
     ));
 
     private static List<SourceFile> sources;
@@ -501,18 +478,15 @@ class UltiSideBarLanguageCatalogueTest {
         }
     }
 
-    /** {@code lang/} inside the module's code source -- where {@code loadLanguageFromJar} looks. */
+    /** {@code messages/} inside the module's code source. */
     static File catalogueDirectory() throws Exception {
         File location = new File(MAIN_CLASS.getProtectionDomain().getCodeSource().getLocation().toURI());
         assertThat(location).as("module code source (Maven's target/classes)").isDirectory();
-        return new File(location, "lang");
+        return new File(location, "messages");
     }
 
-    /** The framework's own extension order, read from the framework rather than restated. */
-    static String[] languageExtensions() throws Exception {
-        Field f = UltiToolsPlugin.class.getDeclaredField("LANGUAGE_EXTENSIONS");
-        f.setAccessible(true);
-        return ((String[]) f.get(null)).clone();
+    static String[] languageExtensions() {
+        return new String[]{".yml"};
     }
 
     /**
@@ -542,7 +516,6 @@ class UltiSideBarLanguageCatalogueTest {
 
     private static List<Catalogue> loaded;
 
-    /** Parses exactly as {@code UltiToolsPlugin#parseLanguageResource} does. */
     static Map<String, String> parse(Path file, String extension) throws IOException {
         try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             return parse(reader, extension);
@@ -550,30 +523,20 @@ class UltiSideBarLanguageCatalogueTest {
     }
 
     static Map<String, String> parse(BufferedReader reader, String extension) throws IOException {
-        Language language;
-        if (".json".equals(extension)) {
-            StringBuilder joined = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                joined.append(line);
-            }
-            language = new Language(joined.toString());
-        } else {
-            language = Language.fromYaml((Reader) reader);
+        var catalogue = new YamlConfiguration();
+        if (!".yml".equals(extension)) {
+            throw new IOException("Unsupported catalogue extension: " + extension);
         }
-        return dictionaryOf(language);
-    }
-
-    @SuppressWarnings("unchecked")
-    static Map<String, String> dictionaryOf(Language language) {
         try {
-            Field f = Language.class.getDeclaredField("dictionary");
-            f.setAccessible(true);
-            return Collections.unmodifiableMap(new LinkedHashMap<>((Map<String, String>) f.get(language)));
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("the framework's Language no longer has a 'dictionary' field; "
-                    + "update this guard to read its entries another way", e);
+            catalogue.load(reader);
+        } catch (InvalidConfigurationException invalid) {
+            throw new IOException("Invalid catalogue YAML", invalid);
         }
+        Map<String, String> entries = new LinkedHashMap<>();
+        catalogue.getValues(true).forEach((key, value) -> {
+            if (value instanceof String text) entries.put(key, text);
+        });
+        return Collections.unmodifiableMap(entries);
     }
 
     // ================================================================== the guard's own behaviour
@@ -612,10 +575,10 @@ class UltiSideBarLanguageCatalogueTest {
         }
 
         @Test
-        @DisplayName("JSON goes through the framework's Gson constructor")
-        void jsonIsParsedByTheFramework() throws IOException {
-            Map<String, String> entries = parse(new BufferedReader(new StringReader("{\n\"k\": \"v\"\n}")), ".json");
-            assertThat(entries).containsExactly(org.assertj.core.api.Assertions.entry("k", "v"));
+        void rejectsTheLegacyJsonFormat() {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> parse(
+                    new BufferedReader(new StringReader("{\"k\": \"v\"}")), ".json"))
+                    .isInstanceOf(IOException.class).hasMessageContaining(".json");
         }
     }
 

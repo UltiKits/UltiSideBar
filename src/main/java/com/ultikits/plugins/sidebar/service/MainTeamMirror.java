@@ -1,6 +1,6 @@
 package com.ultikits.plugins.sidebar.service;
 
-import org.bukkit.ChatColor;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
@@ -83,9 +83,9 @@ final class MainTeamMirror {
         if (!Objects.equals(source.suffix(), copy.suffix())) {
             copy.suffix(source.suffix());
         }
-        ChatColor color = source.getColor();
-        if (color != null && color != copy.getColor()) {
-            copy.setColor(color);
+        NamedTextColor color = source.hasColor() ? NamedTextColor.namedColor(source.color().value()) : null;
+        if (source.hasColor() != copy.hasColor() || (color != null && !color.equals(copy.color()))) {
+            copy.color(color);
         }
         if (source.allowFriendlyFire() != copy.allowFriendlyFire()) {
             copy.setAllowFriendlyFire(source.allowFriendlyFire());

@@ -1,5 +1,7 @@
 package com.ultikits.plugins.sidebar.service;
 
+import net.kyori.adventure.text.Component;
+import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.Score;
@@ -39,8 +41,14 @@ final class FakeObjectives {
         int boardWideResets;
         /** How many times a score was written, by anyone. */
         int scoreWrites;
+        String rejectedScore;
+        boolean rejectTitle;
 
         Objective register(String name, String displayName) {
+            return register(name, Component.text(displayName));
+        }
+
+        Objective register(String name, Component displayName) {
             if (objectives.containsKey(name)) {
                 throw new IllegalArgumentException("An objective of name '" + name + "' already exists");
             }
@@ -48,13 +56,16 @@ final class FakeObjectives {
             Map<String, Integer> own = new LinkedHashMap<>();
             scores.put(objective, own);
             objectives.put(name, objective);
-            String[] title = {displayName};
+            Component[] title = {displayName};
             lenient().when(objective.getName()).thenReturn(name);
-            lenient().when(objective.getDisplayName()).thenAnswer(inv -> title[0]);
+            lenient().when(objective.displayName()).thenAnswer(inv -> title[0]);
             lenient().doAnswer(inv -> {
+                if (rejectTitle) {
+                    throw new IllegalArgumentException("Rejected title");
+                }
                 title[0] = inv.getArgument(0);
                 return null;
-            }).when(objective).setDisplayName(anyString());
+            }).when(objective).displayName(any(Component.class));
             lenient().doAnswer(inv -> {
                 DisplaySlot slot = inv.getArgument(0);
                 slots.values().removeIf(held -> held == objective);
@@ -81,6 +92,9 @@ final class FakeObjectives {
             lenient().when(score.getScore()).thenAnswer(inv -> scores.containsKey(objective)
                     ? scores.get(objective).getOrDefault(entry, 0) : 0);
             lenient().doAnswer(inv -> {
+                if (entry.equals(rejectedScore)) {
+                    throw new IllegalArgumentException("Rejected score");
+                }
                 scores.get(objective).put(entry, inv.<Integer>getArgument(0));
                 scoreWrites++;
                 return null;
@@ -136,8 +150,8 @@ final class FakeObjectives {
     static Board board() {
         final Board board = new Board();
         Scoreboard scoreboard = board.scoreboard;
-        lenient().when(scoreboard.registerNewObjective(anyString(), anyString(), anyString()))
-                .thenAnswer(inv -> board.register(inv.<String>getArgument(0), inv.<String>getArgument(2)));
+        lenient().when(scoreboard.registerNewObjective(anyString(), any(Criteria.class), any(Component.class)))
+                .thenAnswer(inv -> board.register(inv.<String>getArgument(0), inv.<Component>getArgument(2)));
         lenient().when(scoreboard.getObjective(anyString()))
                 .thenAnswer(inv -> board.objectives.get(inv.<String>getArgument(0)));
         lenient().when(scoreboard.getObjective(any(DisplaySlot.class)))

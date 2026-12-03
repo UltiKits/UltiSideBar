@@ -90,7 +90,8 @@ final class I18nSourceScanner {
     static final int FULLWIDTH_LAST = 0xFFEF;
 
     /** Method names whose argument is a catalogue key. */
-    static final Set<String> KEY_METHODS = new HashSet<>(Arrays.asList("i18n", "getLocalizedText"));
+    static final Set<String> KEY_METHODS = new HashSet<>(Arrays.asList("i18n", "getLocalizedText", "key", "logText",
+            "logLifecycle", "renderLayoutText"));
 
     private I18nSourceScanner() {
     }
@@ -649,7 +650,7 @@ final class I18nSourceScanner {
          */
         private boolean forwardsWrapperParameter(String argument) {
             MethodTree m = methods.peek();
-            if (m == null || !m.getName().contentEquals("i18n") || m.getParameters().isEmpty()
+            if (m == null || !KEY_METHODS.contains(m.getName().toString()) || m.getParameters().isEmpty()
                     || m.getBody() == null) {
                 return false;
             }

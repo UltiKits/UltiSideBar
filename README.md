@@ -1,10 +1,10 @@
 # UltiSideBar
 
-[![UltiTools](https://img.shields.io/badge/UltiTools--API-6.3.0%2B-blue.svg)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools](https://img.shields.io/badge/UltiTools--API-7.1.0%2B-blue.svg)](https://github.com/UltiKits/UltiTools-Reborn)
 
-Requires **UltiTools-API 6.3.0 or later**; an older framework refuses to load this module (it declares `api-version: 630`).
+Requires **UltiTools-API 7.1.0 or later**, Paper 26.3 and Java 25. An older framework refuses to load this module (`api-version: 710`).
 
-需要 **UltiTools-API 6.3.0 或更高版本**；更早的框架会拒绝加载本模块（本模块声明 `api-version: 630`）。
+需要 **UltiTools-API 7.1.0 或更高版本**、Paper 26.3 和 Java 25；更早的框架拒绝加载本模块（`api-version: 710`）。
 
 一个功能强大的 Minecraft 服务器侧边栏插件，基于 UltiTools-API 框架开发，支持 PlaceholderAPI 变量和玩家偏好持久化。
 
@@ -22,8 +22,8 @@ Requires **UltiTools-API 6.3.0 or later**; an older framework refuses to load th
 
 ### 前置依赖
 
-- **UltiTools-API** 6.3.0 或更高版本（本模块声明 `api-version: 630`，更早的框架会拒绝加载它）
-- **PlaceholderAPI** (可选，但强烈推荐)
+- **PlaceholderAPI 2.12.3 or later** (optional; required for PlaceholderAPI variables). 2.11.6 does not load on Paper 26.3.
+- **PlaceholderAPI 2.12.3 或更高版本**（可选；使用变量时需要）。2.11.6 无法在 Paper 26.3 加载。
 
 ### 安装步骤
 
@@ -79,48 +79,32 @@ restart. This is by design: extra lines are neither dropped silently nor cut aut
 
 ### Custom translations / 自定义翻译
 
-UltiSideBar's language files are in `plugins/UltiTools/pluginConfig/UltiSideBar/lang/`.
-To customise command and status messages:
+With `language: auto` in `plugins/UltiTools/config.yml`, each player sees commands and the built-in
+sidebar in their client's language. A configured `language: en` or `zh` still forces that language.
+The console, logs and generated configuration comments use `fallback-language`. Use a full `/ul reload`
+after changing either framework setting.
 
-1. Copy `lang/zh.yml` to `lang/zh-myserver.yml` **in that same module folder**, keeping the `.yml`
-   extension (or copy `lang/en.yml` to `lang/en-myserver.yml` for an English base).
-2. Edit the copy, keeping message keys and formatting placeholders unchanged.
-3. Set `language: zh-myserver` (or `language: en-myserver`) in `plugins/UltiTools/config.yml`, then run
-   a bare `/ul reload` or restart the server. This is the framework-wide language setting, not a
-   per-module setting; `/sidebar reload` and `/ul reload UltiSideBar` do not apply a changed setting.
+To migrate a customised 6.x `lang/` file, use the [old-to-new message key table](docs/migration-6x-to-7x.md).
+Copy your translations to `plugins/UltiTools/pluginConfig/UltiSideBar/messages/<locale>.yml`, using the new
+keys and MiniMessage tags instead of legacy colour codes. Apply the changes with `/ul reload UltiSideBar`.
+The old `lang/` files are not imported automatically. JAR replacements require a server restart.
 
-Do not edit the official `lang/zh.yml` or `lang/en.yml` in place: UltiTools restores differing official
-files from the bundled version at every start, and restores the official language in use on module
-reload. An edited file is kept as a `.bak` backup (then `.1.bak`, `.2.bak`, etc.) with a warning; use
-that backup to recover edits into a custom copy. Custom-named copies are never overwritten by the framework.
+The module no longer saves translated `title` or `lines` to `config/sidebar.yml`. Each field is built-in when
+missing or exactly equal to a historic Chinese or English factory value (the whole list for `lines`). If you edit
+a field, your value is used for every player and is not overwritten. The framework still supplies missing settings
+on startup and maintains generated comments. `lines: []` still warns and uses built-in rows in memory.
 
-Missing messages in `zh-myserver` come from official `zh`; those in `en-myserver` come from official
-`en`. A safe custom name without an official-code-and-hyphen prefix, such as `ja`, is still read, but
-missing messages fall back to English with one warning per module. Names must start with an ASCII
-letter or digit and contain only ASCII letters, digits, `_` or `-`; unsafe names are not read.
+在 `plugins/UltiTools/config.yml` 设置 `language: auto` 后，命令和内置侧栏按各玩家的客户端语言显示；
+设置 `language: en` 或 `zh` 仍会强制使用该语言。控制台、日志与框架生成的配置注释使用
+`fallback-language`。修改框架设置后执行不带模块名的 `/ul reload`。
 
-Sidebar `title` and `lines` are customised in `config/sidebar.yml`, not in a language file: their
-built-in defaults come from the module JAR, not the custom copy.
+升级时请参照[新旧消息键对照表](docs/migration-6x-to-7x.md)，将自定义译文从旧 `lang/` 复制到
+`plugins/UltiTools/pluginConfig/UltiSideBar/messages/<locale>.yml`，改用新键和 MiniMessage 标签，
+再执行 `/ul reload UltiSideBar`。旧文件不会自动导入；更换 JAR 必须重启服务器。
 
-语言文件位于 `plugins/UltiTools/pluginConfig/UltiSideBar/lang/`。自定义命令和状态提示时：
-
-1. 在**本模块的同一目录**内，将 `lang/zh.yml` 复制为 `lang/zh-myserver.yml`，保留 `.yml` 扩展名；
-   英文可将 `lang/en.yml` 复制为 `lang/en-myserver.yml`。
-2. 只编辑副本中的译文，保留消息键和格式占位符。
-3. 在 `plugins/UltiTools/config.yml` 设置 `language: zh-myserver`（或 `language: en-myserver`），
-   再执行不带模块名的 `/ul reload` 或重启服务器。这是框架全局语言设置，不是单模块设置；
-   `/sidebar reload` 和 `/ul reload UltiSideBar` 不会应用已修改的语言设置。
-
-不要直接编辑官方 `lang/zh.yml` 或 `lang/en.yml`：每次启动时，与 JAR 不同的官方文件都会恢复为内置版本，
-模块重载时也会恢复当前使用的官方语言文件。编辑过的内容会保留在 `.bak`（之后为 `.1.bak`、`.2.bak` 等）
-备份中，并有警告提示；可从备份将修改恢复到自定义副本。框架不会覆盖自定义命名的副本。
-
-`zh-myserver` 缺失的消息回退到官方 `zh`，`en-myserver` 回退到官方 `en`。`ja` 这类安全但不以官方语言代码
-加连字符开头的名称仍会读取，但缺失消息回退到英文，每个模块记录一次警告。名称必须以 ASCII 字母或数字开头，
-且只能包含 ASCII 字母、数字、`_` 或 `-`；不安全的名称不会读取。
-
-侧边栏的 `title` 和 `lines` 请在 `config/sidebar.yml` 中自定义，不要在语言文件中修改；
-它们的内置默认值来自模块 JAR，不来自自定义副本。
+模块不再把译文写回 `config/sidebar.yml`。缺省或完全等于历史中、英文出厂值的 `title`、`lines`
+各自按内置显示（`lines` 必须整列表相等）；手改值则所有玩家原样使用，不会被覆盖。框架仍会在启动时
+补齐缺省键并维护生成注释。`lines: []` 仍会告警，并仅在内存中使用内置内容。
 
 ### 颜色代码
 
@@ -163,20 +147,6 @@ built-in defaults come from the module JAR, not the custom copy.
 
 更多变量请参考 [PlaceholderAPI Wiki](https://github.com/PlaceholderAPI/PlaceholderAPI/wiki/Placeholders)
 
-## ⚠️ Known limitations / 已知限制
-
-**Deleting `title` or `lines` and then reloading.** Under `language: en` (any language whose built-in text differs from
-the Chinese Java default), if you delete the `title` or `lines` key from `config/sidebar.yml` and run `/ul reload
-UltiSideBar`, the log shows an extra "the module's changes to '...' were not written" WARNING for each reload, and the
-server-stop report names the key again. Nothing is lost and the file is never overwritten: the framework binds the
-default for the missing key but only inserts missing keys at start. Restart the server instead of reloading after
-deleting a key, and the extra lines stop (UltiKits/UltiSideBar#38).
-
-**删除 `title` 或 `lines` 后重载。** 在 `language: en`（内置文本与默认的中文 Java 默认值不同的任何语言）下，若从
-`config/sidebar.yml` 删除 `title` 或 `lines` 键并执行 `/ul reload UltiSideBar`，每次重载日志都会多出一条
-“模块对 '...' 的更改未写入”的 WARNING，服务器停止时的报告也会再次提到该键。不会丢失任何内容，文件也不会被覆盖：
-框架会为缺失的键绑定默认值，但只在启动时插入缺失的键。删除键后请重启服务器而不是重载，多余的日志行即会消失
-（UltiKits/UltiSideBar#38）。
 
 ## 📝 命令
 

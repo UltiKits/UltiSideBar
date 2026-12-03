@@ -5,6 +5,25 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased] — 3.0.0-SNAPSHOT
+
+### Changed
+
+- Requires UltiTools-API 7.1.0 (`api-version: 710`), Paper 26.3 and Java 25. If using
+  PlaceholderAPI, install 2.12.3 or later; 2.11.6 does not load on Paper 26.3.
+- With `language: auto`, two players can see the built-in sidebar in different languages at the same time.
+  Missing and exact historical factory values use that layout; edited `title` and `lines` are kept as written.
+  UltiSideBar does not write translated layout values back to `sidebar.yml` on startup or reload.
+  Explicit `lines: []` still warns and uses the built-in lines without replacing the stored list.
+- Legacy `lang/` translations are not imported. Follow the [key mapping](docs/migration-6x-to-7x.md),
+  copy edited translations to `plugins/UltiTools/pluginConfig/UltiSideBar/messages/<locale>.yml`,
+  convert colour codes to MiniMessage, and reload the module. Restart the server to load a replacement JAR.
+- UltiSideBar changes no preference data format and stores no item stacks. Before rolling back the
+  server, restore any item data written by other 7.x modules from a 6.x-compatible backup.
+- 需要 UltiTools-API 7.1.0、Paper 26.3 和 Java 25。PlaceholderAPI 可选，最低 2.12.3；2.11.6 不兼容 Paper 26.3。
+  `language: auto` 时各玩家看到自己的语言；模块不再保存布局译文，服主改过的字段保留原值。
+  请按[键对照表](docs/migration-6x-to-7x.md)手动迁移 `lang/` 的修改到新的 `messages/` 覆盖文件。
+
 ## [2.0.0] - 2026-10-21
 
 ### Changed
