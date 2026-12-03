@@ -1,5 +1,6 @@
 package com.ultikits.plugins.sidebar.listener;
 
+import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import com.ultikits.plugins.sidebar.service.SideBarService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.EventListener;
@@ -30,6 +31,11 @@ public class SideBarListener implements Listener {
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         sideBarService.onPlayerQuit(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onPlayerRespawn(PlayerPostRespawnEvent event) {
+        sideBarService.onPlayerRespawn(event.getPlayer());
     }
     
     @EventHandler

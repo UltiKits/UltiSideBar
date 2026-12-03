@@ -1,9 +1,12 @@
 package com.ultikits.plugins.sidebar.service;
 
+import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import com.ultikits.plugins.sidebar.UltiSideBar;
 import com.ultikits.plugins.sidebar.config.SideBarConfig;
 import com.ultikits.plugins.sidebar.data.SideBarPreference;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.TaskState;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.time.TestTime;
@@ -11,15 +14,20 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerRespawnEvent.RespawnReason;
 import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
@@ -76,6 +84,73 @@ class SideBarServiceIntegrationTest {
         time.advanceTicks(10);
         assertThat(player.getScoreboard()).isSameAs(server.getScoreboardManager().getMainScoreboard());
         assertThat(objective.getScore("Fifth").isScoreSet()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Transition.class)
+    void restoresTheRefreshCadenceAfterThePreviousTaskStops(Transition transition, ServerMock server) throws Exception {
+        var time = new TestTime(server);
+        var player = server.addPlayer();
+        var home = player.getLocation();
+        var away = transition == Transition.WORLD_CHANGE
+                ? new Location(server.addSimpleWorld("refresh_destination"), 0, 64, 0) : home;
+        try {
+            service.enableSidebar(player);
+            var board = player.getScoreboard();
+            var objective = board.getObjective(DisplaySlot.SIDEBAR);
+            time.advanceTicks(1);
+
+            var original = refreshHandle(player);
+            assertThat(original.cancel()).isTrue();
+            config.setLines(List.of("After transition"));
+            time.advanceTicks(5);
+            assertThat(objective.getScore("First").isScoreSet()).isTrue();
+            assertThat(objective.getScore("After transition").isScoreSet()).isFalse();
+
+            transition.fire(player, away);
+            time.advanceTicks(4);
+            assertThat(objective.getScore("After transition").isScoreSet()).isFalse();
+            time.advanceTicks(1);
+            assertThat(player.getScoreboard()).isSameAs(board);
+            assertThat(objective.getScore("After transition").isScoreSet()).as("refresh after %s", transition).isTrue();
+            assertThat(objective.getScore("First").isScoreSet()).isFalse();
+
+            var restored = refreshHandle(player);
+            assertThat(restored).isNotSameAs(original);
+            transition.fire(player, home);
+            var current = refreshHandle(player);
+            assertThat(current).isNotSameAs(restored);
+            assertThat(restored.state()).isEqualTo(TaskState.CANCELLED);
+            config.setLines(List.of("After second transition"));
+            time.advanceTicks(5);
+            assertThat(objective.getScore("After second transition").isScoreSet()).isTrue();
+
+            player.disconnect();
+            assertThat(refreshHandle(player)).isNull();
+            assertThat(current.state()).isEqualTo(TaskState.CANCELLED);
+        } finally {
+            if (player.isOnline()) {
+                player.disconnect();
+            }
+        }
+    }
+
+    private TaskHandle refreshHandle(Player player) throws ReflectiveOperationException {
+        var field = SideBarService.class.getDeclaredField("refreshTasks");
+        field.setAccessible(true);
+        return (TaskHandle) ((Map<?, ?>) field.get(service)).get(player.getUniqueId());
+    }
+
+    private enum Transition {
+        RESPAWN, WORLD_CHANGE;
+
+        void fire(Player player, Location destination) {
+            if (this == RESPAWN) {
+                new PlayerPostRespawnEvent(player, destination, false, false, false, RespawnReason.DEATH).callEvent();
+            } else {
+                assertThat(player.teleport(destination)).isTrue();
+            }
+        }
     }
 
     @Test

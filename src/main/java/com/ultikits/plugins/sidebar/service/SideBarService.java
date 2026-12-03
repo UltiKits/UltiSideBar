@@ -202,6 +202,11 @@ public class SideBarService {
         refreshTasks.computeIfAbsent(player.getUniqueId(), ignored -> scheduler.entity(player).runRepeating(
                 Ticks.of(delay), Ticks.of(refreshPeriodTicks), task -> refresh(player)));
     }
+
+    private void restartRefresh(Player player) {
+        cancel(refreshTasks.remove(player.getUniqueId()));
+        startRefresh(player);
+    }
     
     /**
      * Refreshes the sidebar for the player that owns the task.
@@ -677,11 +682,16 @@ public class SideBarService {
     private String logText(String key) {
         return PlainTextComponentSerializer.plainText().serialize(messages.render(messages.key(key), Audience.empty()));
     }
+
+    public void onPlayerRespawn(Player player) {
+        restartRefresh(player);
+    }
     
     /**
      * Handle world change.
      */
     public void onWorldChange(Player player) {
+        restartRefresh(player);
         if (config.getWorldBlacklist().contains(player.getWorld().getName())) {
             removeSidebar(player);
         } else if (isSidebarEnabled(player) && !playerScoreboards.containsKey(player.getUniqueId())) {
