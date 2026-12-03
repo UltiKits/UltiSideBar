@@ -5,7 +5,6 @@ import com.ultikits.plugins.sidebar.config.SideBarConfig;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
-import org.bukkit.entity.Player;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.Scoreboard;
@@ -15,8 +14,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -44,7 +45,7 @@ class SideBarServiceBoardRecoveryTest {
     private SideBarService service;
     @Autowired
     private SideBarConfig config;
-    private Player player;
+    private PlayerMock player;
     private FakeObjectives.Board board;
 
     @BeforeEach
@@ -75,14 +76,20 @@ class SideBarServiceBoardRecoveryTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void absentInMemoryLinesDoNotRewriteTheCurrentScores(boolean missing) {
+    void unsetOverridesReplaceCustomScoresOnce(boolean missing) {
+        player.setLocale(Locale.US);
         service.enableSidebar(player);
-        board.scoreWrites = 0;
         config.setLines(missing ? null : List.of());
 
         service.updateSidebar(player);
 
-        assertThat(FakeObjectives.linesOf(board, sidebar())).containsExactly("Line 1", "Line 2");
+        assertThat(FakeObjectives.linesOf(board, sidebar())).hasSize(12)
+                .contains("§eWorld: §f%player_world%", "§f%server_time_HH:mm:ss%")
+                .doesNotContain("Line 1", "Line 2");
+
+        board.scoreWrites = 0;
+        service.updateSidebar(player);
+
         assertThat(board.scoreWrites).isZero();
     }
 
