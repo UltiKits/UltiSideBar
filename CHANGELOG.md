@@ -18,6 +18,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Legacy `lang/` translations are not imported. Follow the [key mapping](docs/migration-6x-to-7x.md),
   copy edited translations to `plugins/UltiTools/pluginConfig/UltiSideBar/messages/<locale>.yml`,
   convert colour codes to MiniMessage, and reload the module. Restart the server to load a replacement JAR.
+- The console still cannot run `/sidebar toggle`, `/sidebar on`, or `/sidebar off`. Brigadier now rejects
+  those player-only subcommands as unrecognised input instead of sending the 6.x in-game-only reply.
+- 控制台仍不能执行 `/sidebar toggle`、`/sidebar on` 或 `/sidebar off`；现在由 Brigadier 拒绝这些子命令，
+  不再回复 6.x 的「只有游戏内可以执行这个指令！」。
 - UltiSideBar changes no preference data format and stores no item stacks. Before rolling back the
   server, restore any item data written by other 7.x modules from a 6.x-compatible backup.
 - 需要 UltiTools-API 7.1.0、Paper 26.3 和 Java 25。PlaceholderAPI 可选，最低 2.12.3；2.11.6 不兼容 Paper 26.3。

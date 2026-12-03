@@ -21,7 +21,18 @@ class UltiSideBarServerIT {
         assertThat(server.console("sb help")).containsAnyOf("UltiSideBar Help", "UltiSideBar 帮助");
         assertThat(server.console("sidebartest factory")).contains("Sidebar: factory world and clock tokens resolved");
 
-        var yaml = server.directory().resolve("plugins/UltiTools/pluginConfig/UltiSideBar/config/sidebar.yml");
+        var moduleFolder = server.directory().resolve("plugins/UltiTools/pluginConfig/UltiSideBar");
+        var overrides = Files.createDirectories(moduleFolder.resolve("messages"));
+        for (String locale : new String[]{"en", "zh"}) {
+            Files.writeString(overrides.resolve(locale + ".yml"), """
+                    sidebar.layout.title: '<#123abc>RGB title'
+                    sidebar.layout.welcome: '<#da742b>RGB row'
+                    """);
+        }
+        assertReloaded(server);
+        assertThat(server.console("sidebartest hex")).contains("Sidebar: layout overrides retained exact RGB colors");
+
+        var yaml = moduleFolder.resolve("config/sidebar.yml");
         assertThat(yaml).isRegularFile();
         Files.writeString(yaml, """
                 enabled: true
@@ -31,8 +42,12 @@ class UltiSideBarServerIT {
                 title: '&6%sidebarprobe_title%'
                 lines: ['&a%sidebarprobe_line%', '%sidebarprobe_unknown%', '%sidebarprobe_fail%', '%server_time_foo%']
                 """);
-        assertThat(server.console("sb reload")).containsAnyOf("UltiSideBar configuration has been reloaded!", "UltiSideBar 配置已重载！");
+        assertReloaded(server);
         assertThat(server.console("sidebartest")).contains("Sidebar: installed PlaceholderAPI rendered the title and row");
         server.assertNoErrors();
+    }
+
+    private static void assertReloaded(RealServer server) {
+        assertThat(server.console("sb reload")).containsAnyOf("UltiSideBar configuration has been reloaded!", "UltiSideBar 配置已重载！");
     }
 }

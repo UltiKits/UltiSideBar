@@ -4,6 +4,7 @@ import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -63,6 +64,14 @@ public final class SidebarPaperProbe extends JavaPlugin {
             if (args.length > 0 && args[0].equals("factory")) {
                 assertFactoryRows(scoreboard.get());
                 sender.sendMessage("Sidebar: factory world and clock tokens resolved");
+            } else if (args.length > 0 && args[0].equals("hex")) {
+                var row = objective.getScore("§x§d§a§7§4§2§bRGB row");
+                if (!objective.displayName().equals(Component.text("RGB title", TextColor.color(0x123abc)))
+                        || !row.isScoreSet() || row.getScore() != 12) {
+                    throw new IllegalStateException("Layout overrides lost their RGB colors: "
+                            + objective.displayName() + "; " + scoreboard.get().getEntries());
+                }
+                sender.sendMessage("Sidebar: layout overrides retained exact RGB colors");
             } else {
                 var rendered = objective.getScore("§aSidebarProbe on Paper");
                 if (!objective.displayName().equals(Component.text("Installed PlaceholderAPI", NamedTextColor.GOLD))
