@@ -1,19 +1,19 @@
 package com.ultikits.plugins.sidebar.config;
 
 import com.ultikits.plugins.sidebar.i18n.CatalogueText;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-
+import com.ultikits.plugins.sidebar.UltiSideBar;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.config.document.ConfigDocument;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.mockito.Answers;
-import org.mockito.Mockito;
-
+import org.mockbukkit.mockbukkit.ServerMock;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 
@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 注释从语言文件取：英文服务器写入英文注释，中文服务器写入中文注释；升级时只改注释，不改值。
  */
 @DisplayName("sidebar.yml writes its comments in the server's language (#32)")
+@UltiToolsTest(UltiSideBar.class)
 class SideBarConfigCommentsTest {
 
     /** The six keys of the file, in declaration order, with the catalogue key of the comment above each. */
@@ -39,45 +40,31 @@ class SideBarConfigCommentsTest {
             new String[] {"world-blacklist", "sidebar_config_comment_world_blacklist"},
             new String[] {"default-enabled", "sidebar_config_comment_default_enabled"});
 
-    @TempDir
-    Path tempDir;
+    @Autowired
+    private UltiSideBar module;
+
+    private JavaPlugin framework;
+
+    @BeforeEach
+    void captureFramework(ServerMock server) {
+        framework = (JavaPlugin) server.getPluginManager().getPlugin("UltiTools");
+    }
 
     private File file() {
-        return new File(tempDir.toFile(), "config/sidebar.yml");
+        return new File(module.getResourceFolderPath(), "config/sidebar.yml");
     }
 
     private String read() throws IOException {
-        return new String(Files.readAllBytes(file().toPath()), StandardCharsets.UTF_8);
+        return Files.readString(file().toPath());
     }
 
     private SideBarConfig load(String language) throws IOException {
-        Files.createDirectories(file().getParentFile().toPath());
-        // The module's own class, so the framework's real shippedCatalogueTexts reads this module's catalogues from
-        // its code source and recognises a comment it wrote in either language as its own (framework #604, PR #611).
-        UltiToolsPlugin plugin = Mockito.mock(com.ultikits.plugins.sidebar.UltiSideBar.class, invocation -> {
-            String name = invocation.getMethod().getName();
-            if ("shippedCatalogueTexts".equals(name)) {
-                return invocation.callRealMethod();
-            }
-            if ("getConfigFolder".equals(name)) {
-                return tempDir.toString();
-            }
-            if ("getConfigFile".equals(name)) {
-                return new File(tempDir.toFile(), invocation.<String>getArgument(0));
-            }
-            if ("i18n".equals(name)) {
-                return CatalogueText.answer(language).answer(invocation);
-            }
-            if ("getPluginName".equals(name)) {
-                return "UltiSideBar";
-            }
-            return Answers.RETURNS_DEFAULTS.answer(invocation);
-        });
+        framework.getConfig().set("language", "auto");
+        framework.getConfig().set("fallback-language", language);
         SideBarConfig config = new SideBarConfig();
-        config.init(plugin);
+        config.init(module);
         return config;
     }
-
     /** The comment line directly above {@code key:} in the file text, without its leading {@code # }. */
     private static String commentAbove(String text, String key) {
         String[] lines = text.split("\\R");
@@ -91,9 +78,10 @@ class SideBarConfigCommentsTest {
     }
 
     @Test
-    @DisplayName("a fresh install under language: en writes the English comment above every key")
-    void freshInstallWritesEnglishComments() throws IOException {
-        load("en");
+    @DisplayName("a fresh install with English fallback writes English comments and unset layout keys")
+    void freshInstallWritesEnglishComments() throws Exception {
+        Files.deleteIfExists(file().toPath());
+        assertUnsetLayout(load("en"));
 
         String text = read();
         for (String[] key : KEYS) {
@@ -104,9 +92,10 @@ class SideBarConfigCommentsTest {
     }
 
     @Test
-    @DisplayName("a fresh install under language: zh writes the Chinese comment above every key")
-    void freshInstallWritesChineseComments() throws IOException {
-        load("zh");
+    @DisplayName("a fresh install with Chinese fallback writes Chinese comments and unset layout keys")
+    void freshInstallWritesChineseComments() throws Exception {
+        Files.deleteIfExists(file().toPath());
+        assertUnsetLayout(load("zh"));
 
         String text = read();
         for (String[] key : KEYS) {
@@ -115,15 +104,21 @@ class SideBarConfigCommentsTest {
         }
     }
 
+    private void assertUnsetLayout(SideBarConfig config) throws Exception {
+        assertThat(ConfigDocument.parse(read()).toPlain()).containsEntry("title", null).containsEntry("lines", null);
+        assertThat(config.getTitle()).isNull();
+        assertThat(config.getLines()).isNull();
+    }
+
     @Test
     @DisplayName("an upgrade: a file written with the Chinese comments gets the English ones, its values stay, and a second start leaves it byte for byte")
     void upgradeSwitchesTheCommentsAndKeepsTheValues() throws IOException {
         Files.createDirectories(file().getParentFile().toPath());
         StringBuilder old = new StringBuilder();
         old.append("# ").append(CatalogueText.text("zh", "sidebar_config_comment_enabled")).append("\nenabled: false\n");
-        old.append("# ").append(CatalogueText.text("zh", "sidebar_config_comment_title")).append("\ntitle: 'My own title'\n");
+        old.append("# 侧边栏标题（支持颜色代码和变量）\ntitle: 'My own title'\n");
         old.append("# ").append(CatalogueText.text("zh", "sidebar_config_comment_update_interval")).append("\nupdate-interval: 40\n");
-        old.append("# ").append(CatalogueText.text("zh", "sidebar_config_comment_lines")).append("\nlines:\n- 'First'\n- 'Second'\n");
+        old.append("# 侧边栏内容（支持 PlaceholderAPI 变量）\nlines:\n- 'First'\n- 'Second'\n");
         old.append("# ").append(CatalogueText.text("zh", "sidebar_config_comment_world_blacklist")).append("\nworld-blacklist:\n- 'nether'\n");
         old.append("# ").append(CatalogueText.text("zh", "sidebar_config_comment_default_enabled")).append("\ndefault-enabled: false\n");
         Files.write(file().toPath(), old.toString().getBytes(StandardCharsets.UTF_8));

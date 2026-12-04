@@ -1,7 +1,7 @@
 package com.ultikits.plugins.sidebar.service;
 
 import net.kyori.adventure.text.Component;
-import org.bukkit.ChatColor;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
@@ -13,6 +13,7 @@ import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -60,7 +61,6 @@ final class FakeScoreboards {
         Set<String> entries = new HashSet<>();
         Map<Team.Option, Team.OptionStatus> options = new EnumMap<>(Team.Option.class);
         state.put("displayName", Component.text(name));
-        state.put("color", ChatColor.RESET);
         state.put("friendlyFire", Boolean.TRUE);
         state.put("seeInvisibles", Boolean.TRUE);
         for (Team.Option option : Team.Option.values()) {
@@ -74,8 +74,12 @@ final class FakeScoreboards {
         lenient().doAnswer(inv -> state.put("prefix", inv.getArgument(0))).when(team).prefix(any());
         lenient().when(team.suffix()).thenAnswer(inv -> state.get("suffix"));
         lenient().doAnswer(inv -> state.put("suffix", inv.getArgument(0))).when(team).suffix(any());
-        lenient().when(team.getColor()).thenAnswer(inv -> state.get("color"));
-        lenient().doAnswer(inv -> state.put("color", inv.getArgument(0))).when(team).setColor(any());
+        lenient().when(team.hasColor()).thenAnswer(inv -> state.get("color") != null);
+        lenient().when(team.color()).thenAnswer(inv -> state.get("color"));
+        lenient().doAnswer(inv -> {
+            state.put("color", inv.getArgument(0));
+            return null;
+        }).when(team).color(nullable(NamedTextColor.class));
         lenient().when(team.allowFriendlyFire()).thenAnswer(inv -> state.get("friendlyFire"));
         lenient().doAnswer(inv -> state.put("friendlyFire", inv.getArgument(0))).when(team).setAllowFriendlyFire(org.mockito.ArgumentMatchers.anyBoolean());
         lenient().when(team.canSeeFriendlyInvisibles()).thenAnswer(inv -> state.get("seeInvisibles"));

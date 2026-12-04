@@ -1,302 +1,130 @@
 package com.ultikits.plugins.sidebar.commands;
 
 import com.ultikits.plugins.sidebar.UltiSideBar;
-import com.ultikits.plugins.sidebar.UltiSideBarTestHelper;
-import com.ultikits.plugins.sidebar.service.SideBarService;
+import com.ultikits.plugins.sidebar.config.SideBarConfig;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.scoreboard.DisplaySlot;
+import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.command.CommandSourceStackMock;
+import org.mockbukkit.mockbukkit.command.brigadier.PaperCommandsMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.*;
-import org.mockito.ArgumentCaptor;
+import java.util.Locale;
+import java.util.Objects;
 
-import java.util.List;
-import java.util.UUID;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
-
-@DisplayName("SideBarCommand Tests")
+@UltiToolsTest(value = UltiSideBar.class, config = @ConfigOverride(
+        module = UltiSideBar.class, entity = SideBarConfig.class, key = "default-enabled", value = "false"))
 class SideBarCommandTest {
+    @Autowired
+    private Messages messages;
 
-    private SideBarCommand command;
-    private SideBarService service;
-    private Player player;
+    @Test
+    void togglesAndTellsEachClientInItsLanguage(ServerMock server) {
+        var english = player(server, "ToggleEn", Locale.US, false);
+        var chinese = player(server, "ToggleZh", Locale.SIMPLIFIED_CHINESE, false);
+        var main = Objects.requireNonNull(server.getScoreboardManager()).getMainScoreboard();
 
-    @BeforeEach
-    void setUp() throws Exception {
-        UltiSideBarTestHelper.setUp();
+        for (var player : new PlayerMock[]{english, chinese}) {
+            assertThat(server.dispatchCommand(player, "sb TOGGLE")).isTrue();
+            var enabled = messages.key("sidebar.toggle.on");
+            assertThat(PlainTextComponentSerializer.plainText().serialize(messages.render(enabled, player)))
+                    .isEqualTo(player == english ? "Sidebar has been enabled!" : "侧边栏已开启！");
+            new MessageAssertions(messages).assertMessage(player, enabled);
+            assertThat(player.getScoreboard().getObjective(DisplaySlot.SIDEBAR)).isNotNull();
 
-        service = mock(SideBarService.class);
-        command = new SideBarCommand();
-
-        // Inject dependencies via reflection
-        UltiSideBarTestHelper.setField(command, "plugin", UltiSideBarTestHelper.getMockPlugin());
-        UltiSideBarTestHelper.setField(command, "sideBarService", service);
-
-        player = UltiSideBarTestHelper.createMockPlayer("TestPlayer", UUID.randomUUID());
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        UltiSideBarTestHelper.tearDown();
-    }
-
-    // ==================== toggle ====================
-
-    @Nested
-    @DisplayName("toggle")
-    class Toggle {
-
-        @Test
-        @DisplayName("Should send on message when toggled on")
-        void toggleOn() {
-            when(service.toggleSidebar(player)).thenReturn(true);
-
-            command.toggle(player);
-
-            verify(service).toggleSidebar(player);
-            verify(player).sendMessage("sidebar_toggle_on");
-        }
-
-        @Test
-        @DisplayName("Should send off message when toggled off")
-        void toggleOff() {
-            when(service.toggleSidebar(player)).thenReturn(false);
-
-            command.toggle(player);
-
-            verify(service).toggleSidebar(player);
-            verify(player).sendMessage("sidebar_toggle_off");
+            assertThat(server.dispatchCommand(player, "sidebar toggle")).isTrue();
+            assertReply(player, "sidebar.toggle.off");
+            assertThat(player.getScoreboard()).isSameAs(main);
         }
     }
 
-    // ==================== sidebar slot taken (#26) ====================
-
-    @Nested
-    @DisplayName("sidebar slot taken by another scoreboard (#26)")
-    class SlotTaken {
-
-        @Test
-        @DisplayName("/sidebar on says the slot is taken when another scoreboard keeps it")
-        void onReportsTheTakenSlot() {
-            when(service.isSlotTakenByAnother(player)).thenReturn(true);
-
-            command.on(player);
-
-            verify(service).enableSidebar(player);
-            verify(player).sendMessage("sidebar_toggle_on_occupied");
-            verify(player, never()).sendMessage("sidebar_toggle_on");
+    @Test
+    void directOnAndOffAndOccupiedReplyUseActualScoreboards(ServerMock server) {
+        var player = player(server, "Occupied", Locale.US, false);
+        var manager = Objects.requireNonNull(server.getScoreboardManager());
+        var foreign = manager.getNewScoreboard();
+        player.setScoreboard(foreign);
+        for (String verb : new String[]{"on", "toggle"}) {
+            assertThat(server.dispatchCommand(player, "sidebar " + verb)).isTrue();
+            assertReply(player, "sidebar.toggle.on_occupied");
+            assertThat(player.getScoreboard()).isSameAs(foreign);
+            assertThat(server.dispatchCommand(player, "sidebar off")).isTrue();
+            assertReply(player, "sidebar.toggle.off");
+            assertThat(player.getScoreboard()).isSameAs(foreign);
         }
 
-        @Test
-        @DisplayName("/sidebar toggle says the slot is taken when it turned the sidebar on but another scoreboard keeps it")
-        void toggleReportsTheTakenSlot() {
-            when(service.toggleSidebar(player)).thenReturn(true);
-            when(service.isSlotTakenByAnother(player)).thenReturn(true);
-
-            command.toggle(player);
-
-            verify(player).sendMessage("sidebar_toggle_on_occupied");
-            verify(player, never()).sendMessage("sidebar_toggle_on");
-        }
+        player.setScoreboard(manager.getMainScoreboard());
+        assertThat(server.dispatchCommand(player, "sidebar on")).isTrue();
+        assertReply(player, "sidebar.toggle.on");
+        assertThat(player.getScoreboard()).isNotSameAs(manager.getMainScoreboard());
     }
 
-    // ==================== on ====================
+    @Test
+    void rootAndHelpOnlyShowTheAdministrativeEntryToAdmins(ServerMock server) {
+        var normal = player(server, "NormalHelp", Locale.US, false);
+        assertThat(server.dispatchCommand(normal, "sidebar")).isTrue();
+        assertHelp(normal, false);
 
-    @Nested
-    @DisplayName("on")
-    class On {
-
-        @Test
-        @DisplayName("Should enable sidebar and send message")
-        void enablesSidebar() {
-            command.on(player);
-
-            verify(service).enableSidebar(player);
-            verify(player).sendMessage("sidebar_toggle_on");
-        }
+        var admin = player(server, "AdminHelp", Locale.SIMPLIFIED_CHINESE, true);
+        assertThat(server.dispatchCommand(admin, "sb help")).isTrue();
+        assertHelp(admin, true);
+        assertThat(server.dispatchCommand(admin, "sidebar reload")).isTrue();
+        assertReply(admin, "sidebar.lifecycle.reloaded");
     }
 
-    // ==================== off ====================
-
-    @Nested
-    @DisplayName("off")
-    class Off {
-
-        @Test
-        @DisplayName("Should disable sidebar and send message")
-        void disablesSidebar() {
-            command.off(player);
-
-            verify(service).disableSidebar(player);
-            verify(player).sendMessage("sidebar_toggle_off");
-        }
+    @Test
+    void brigadierCompletesOnlyAccessibleLiterals(ServerMock server) {
+        var normal = player(server, "NormalTabs", Locale.US, false);
+        var admin = player(server, "AdminTabs", Locale.US, true);
+        server.dispatchCommand(admin, "sb");
+        var commands = server.getCommandMap();
+        var root = PaperCommandsMock.INSTANCE.getDispatcherInternal().getRoot().getChild("sidebar");
+        var normalSource = CommandSourceStackMock.from(normal);
+        var adminSource = CommandSourceStackMock.from(admin);
+        assertThat(root.getChildren().stream().filter(node -> node.canUse(normalSource)).map(node -> node.getName()))
+                .contains("on", "off", "toggle").doesNotContain("reload");
+        assertThat(root.getChild("reload").canUse(adminSource)).isTrue();
+        assertThat(commands.tabComplete(admin, "sb ")).contains("on", "off", "toggle", "reload");
+        assertThat(commands.tabComplete(admin, "sidebar O")).containsExactlyInAnyOrder("on", "off");
+        assertThat(commands.tabComplete(admin, "sidebar to")).containsExactly("toggle");
+        assertThat(commands.tabComplete(admin, "sidebar re")).containsExactly("reload");
+        assertThat(commands.tabComplete(normal, "sidebar toggle extra")).isEmpty();
     }
 
-    // ==================== reload ====================
-
-    @Nested
-    @DisplayName("reload")
-    class Reload {
-
-        @Test
-        @DisplayName("Should reload plugin and send message")
-        void reloadsPlugin() {
-            CommandSender sender = mock(CommandSender.class);
-            UltiSideBar plugin = UltiSideBarTestHelper.getMockPlugin();
-
-            command.reload(sender);
-
-            verify(plugin).reloadSelf();
-            verify(sender).sendMessage("sidebar_reloaded");
+    private static PlayerMock player(ServerMock server, String name, Locale locale, boolean admin) {
+        var player = server.addPlayer(name);
+        player.setLocale(locale);
+        player.setOp(admin);
+        var framework = Objects.requireNonNull(server.getPluginManager().getPlugin("UltiTools"));
+        player.addAttachment(framework, "ultisidebar.toggle", true);
+        player.addAttachment(framework, "ultisidebar.admin", admin);
+        while (player.nextComponentMessage() != null) {
+            continue;
         }
+        return player;
     }
 
-    // ==================== help ====================
-
-    @Nested
-    @DisplayName("help")
-    class Help {
-
-        @Test
-        @DisplayName("Should send basic help messages")
-        void sendsBasicHelp() {
-            CommandSender sender = mock(CommandSender.class);
-            when(sender.hasPermission("ultisidebar.admin")).thenReturn(false);
-
-            command.help(sender);
-
-            verify(sender).sendMessage("sidebar_help_title");
-            verify(sender).sendMessage("sidebar_help_toggle");
-            verify(sender).sendMessage("sidebar_help_on");
-            verify(sender).sendMessage("sidebar_help_off");
-            verify(sender, never()).sendMessage("sidebar_help_reload");
-        }
-
-        @Test
-        @DisplayName("Should send admin help when has permission")
-        void sendsAdminHelp() {
-            CommandSender sender = mock(CommandSender.class);
-            when(sender.hasPermission("ultisidebar.admin")).thenReturn(true);
-
-            command.help(sender);
-
-            verify(sender).sendMessage("sidebar_help_title");
-            verify(sender).sendMessage("sidebar_help_toggle");
-            verify(sender).sendMessage("sidebar_help_on");
-            verify(sender).sendMessage("sidebar_help_off");
-            verify(sender).sendMessage("sidebar_help_reload");
-        }
+    private void assertReply(PlayerMock player, String key) {
+        new MessageAssertions(messages).assertMessage(player, messages.key(key));
+        assertThat(player.nextComponentMessage()).isNull();
     }
 
-    // ==================== handleHelp ====================
-
-    @Nested
-    @DisplayName("handleHelp")
-    class HandleHelp {
-
-        @Test
-        @DisplayName("Should delegate to help method")
-        void delegatesToHelp() {
-            SideBarCommand spyCommand = spy(command);
-            CommandSender sender = mock(CommandSender.class);
-            when(sender.hasPermission(anyString())).thenReturn(false);
-
-            spyCommand.handleHelp(sender);
-
-            verify(spyCommand).help(sender);
+    private void assertHelp(PlayerMock player, boolean admin) {
+        MessageAssertions assertions = new MessageAssertions(messages);
+        for (String key : new String[]{"sidebar.help.title", "sidebar.help.toggle", "sidebar.help.on", "sidebar.help.off"}) {
+            assertions.assertMessage(player, messages.key(key));
         }
-    }
-
-    // ==================== suggest ====================
-
-    @Nested
-    @DisplayName("suggest")
-    class Suggest {
-
-        private Command mockCommand;
-
-        @BeforeEach
-        void setUpCommand() {
-            mockCommand = mock(Command.class);
+        if (admin) {
+            assertions.assertMessage(player, messages.key("sidebar.help.reload"));
         }
-
-        @Test
-        @DisplayName("Should suggest all commands for empty input")
-        void suggestsAll() {
-            Player sender = mock(Player.class);
-            when(sender.hasPermission("ultisidebar.admin")).thenReturn(false);
-
-            List<String> suggestions = command.suggest(sender, mockCommand, new String[]{""});
-
-            assertThat(suggestions).containsExactlyInAnyOrder("toggle", "on", "off");
-        }
-
-        @Test
-        @DisplayName("Should suggest reload for admin")
-        void suggestsReloadForAdmin() {
-            Player sender = mock(Player.class);
-            when(sender.hasPermission("ultisidebar.admin")).thenReturn(true);
-
-            List<String> suggestions = command.suggest(sender, mockCommand, new String[]{""});
-
-            assertThat(suggestions).containsExactlyInAnyOrder("toggle", "on", "off", "reload");
-        }
-
-        @Test
-        @DisplayName("Should filter suggestions by input")
-        void filtersbyInput() {
-            Player sender = mock(Player.class);
-            when(sender.hasPermission("ultisidebar.admin")).thenReturn(false);
-
-            List<String> suggestions = command.suggest(sender, mockCommand, new String[]{"to"});
-
-            assertThat(suggestions).containsExactly("toggle");
-        }
-
-        @Test
-        @DisplayName("Should handle case insensitive filtering")
-        void caseInsensitiveFiltering() {
-            Player sender = mock(Player.class);
-            when(sender.hasPermission("ultisidebar.admin")).thenReturn(false);
-
-            List<String> suggestions = command.suggest(sender, mockCommand, new String[]{"TO"});
-
-            assertThat(suggestions).containsExactly("toggle");
-        }
-
-        @Test
-        @DisplayName("Should return empty for second argument")
-        void emptyForSecondArg() {
-            Player sender = mock(Player.class);
-
-            List<String> suggestions = command.suggest(sender, mockCommand, new String[]{"toggle", ""});
-
-            assertThat(suggestions).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Should filter reload when no permission")
-        void noReloadWithoutPermission() {
-            Player sender = mock(Player.class);
-            when(sender.hasPermission("ultisidebar.admin")).thenReturn(false);
-
-            List<String> suggestions = command.suggest(sender, mockCommand, new String[]{"re"});
-
-            assertThat(suggestions).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Should suggest reload when has permission")
-        void reloadWithPermission() {
-            Player sender = mock(Player.class);
-            when(sender.hasPermission("ultisidebar.admin")).thenReturn(true);
-
-            List<String> suggestions = command.suggest(sender, mockCommand, new String[]{"re"});
-
-            assertThat(suggestions).containsExactly("reload");
-        }
+        assertThat(player.nextComponentMessage()).isNull();
     }
 }

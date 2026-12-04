@@ -1,6 +1,6 @@
 package com.ultikits.plugins.sidebar.service;
 
-import com.ultikits.plugins.sidebar.config.ConfigTextDefaults;
+import com.ultikits.plugins.sidebar.config.LegacyConfigText;
 import com.ultikits.plugins.sidebar.config.SideBarConfig;
 import com.ultikits.plugins.sidebar.data.SideBarPreference;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
@@ -8,18 +8,22 @@ import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.interfaces.ConfigChangeListener;
 import com.ultikits.ultitools.interfaces.DataOperator;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.Ticks;
+import com.ultikits.ultitools.text.Messages;
 
 import me.clip.placeholderapi.PlaceholderAPI;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
 import org.bukkit.scoreboard.*;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -44,7 +48,13 @@ public class SideBarService {
 
     @Autowired
     private SideBarConfig config;
-    
+
+    @Autowired
+    private Scheduler scheduler;
+
+    @Autowired
+    private Messages messages;
+
     /** The module whose sidebar shares the player's sidebar slot with this one. */
     private static final String OTHER_SIDEBAR_MODULE = "UltiEssentials";
 
@@ -60,6 +70,11 @@ public class SideBarService {
     /** The name of the one objective this service registers on each player's board. */
     private static final String OBJECTIVE_NAME = "sidebar";
 
+    private static final List<String> DEFAULT_LINES = List.of(
+            "sidebar.layout.welcome", "", "sidebar.layout.online", "sidebar.layout.world", "",
+            "sidebar.layout.balance", "sidebar.layout.ping", "", "sidebar.layout.time_label",
+            "sidebar.layout.time", "", "sidebar.layout.address");
+
     // Track player scoreboard state
     private final Map<UUID, Scoreboard> playerScoreboards = new ConcurrentHashMap<>();
     
@@ -73,11 +88,10 @@ public class SideBarService {
     // Data operator for persistent storage
     private DataOperator<SideBarPreference> dataOperator;
     
-    // Update task
-    private BukkitTask updateTask;
-
-    // Bukkit plugin instance for scheduler calls
-    private Plugin bukkitPlugin;
+    private final Map<UUID, TaskHandle> refreshTasks = new HashMap<>();
+    private final Map<UUID, TaskHandle> pendingJoins = new HashMap<>();
+    private int refreshPeriodTicks;
+    private int refreshStartTick;
 
     // The config change listener init() registered, removed again by shutdown()
     private ConfigChangeListener changeListener;
@@ -89,39 +103,18 @@ public class SideBarService {
      * Initialize the sidebar service.
      */
     public void init() {
+        List<String> lines = config.getLines();
+        if (lines != null && lines.isEmpty()) {
+            plugin.getLogger().warn(logText("sidebar.log.empty_lines"));
+        }
+
         // Initialize data operator for persistent storage
         dataOperator = plugin.getDataOperator(SideBarPreference.class);
-        bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
-
-        // One-time migration (issue #13; extended by PR #15 to also cover the legacy 12-hour
-        // server-time line): AbstractConfigEntity.init() -- which has already run by this point,
-        // via UltiToolsPlugin's constructor -- only fills keys that are MISSING from the
-        // persisted file and never overwrites an existing "lines" value, so a server that has
-        // ever started an older version of this plugin keeps every stale shipped default (the
-        // invalid %world_name% line, the ambiguous %server_time_hh:mm:ss% line) forever without
-        // this explicit, exact-match rewrite. Runs again on every reload() (this method is also
-        // called from reload()), which is harmless: once migrated, the exact-match check finds nothing
-        // left to rewrite.
-        // The same pass writes the title and lines in the server's language while they are still
-        // built-in text (maintainer decision 2026-09-25): this method runs from registerSelf() and from
-        // onReload() via reload(), both after the framework's language setting is loaded -- never from
-        // the change listener below, which the framework fires before it reloads the language. The text
-        // comes from this jar's own catalogue, not from plugin.i18n (which reads the operator's extracted
-        // language file first), so every value written is one the next pass recognises.
-        if (config.materializeText(ConfigTextDefaults.jarLanguage(SideBarConfig.class,
-                plugin.getLanguageCode())::getLocalizedText)) {
-            try {
-                config.save();
-            } catch (IOException e) {
-                plugin.getLogger().warn(plugin.i18n("sidebar_log_defaults_save_failed")
-                        .replace("{ERROR}", String.valueOf(e.getMessage())));
-            }
-        }
 
         // Check PlaceholderAPI
         placeholderApiAvailable = Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null;
         if (!placeholderApiAvailable) {
-            plugin.getLogger().warn(plugin.i18n("sidebar_log_papi_missing"));
+            plugin.getLogger().warn(logText("sidebar.log.papi_missing"));
         }
         
         // Register the config change listener. reload() runs shutdown() and then init(), and
@@ -136,12 +129,14 @@ public class SideBarService {
         };
         config.addChangeListener(changeListener);
         
-        startUpdateTask();
+        refreshPeriodTicks = config.isEnabled() ? config.getUpdateInterval() : 0;
+        refreshStartTick = Bukkit.getCurrentTick();
         
         // Initialize for online players. The stored preference decides; default-enabled applies only
         // to a player with no stored preference, which isSidebarEnabledInDatabase already encodes
         // (UltiKits/UltiSideBar#20).
         for (Player player : Bukkit.getOnlinePlayers()) {
+            startRefresh(player);
             if (isSidebarEnabledInDatabase(player.getUniqueId())) {
                 enableSidebar(player);
             }
@@ -152,10 +147,11 @@ public class SideBarService {
      * Shutdown the service.
      */
     public void shutdown() {
-        if (updateTask != null) {
-            updateTask.cancel();
-            updateTask = null;
-        }
+        refreshPeriodTicks = 0;
+        refreshTasks.values().forEach(TaskHandle::cancel);
+        refreshTasks.clear();
+        pendingJoins.values().forEach(TaskHandle::cancel);
+        pendingJoins.clear();
 
         if (changeListener != null) {
             config.removeChangeListener(changeListener);
@@ -200,38 +196,39 @@ public class SideBarService {
     }
     
     /**
-     * Start the update task.
+     * Starts the entity-owned refresh on the established interval, even while another board holds the slot.
      */
-    private void startUpdateTask() {
-        if (!config.isEnabled()) {
+    private void startRefresh(Player player) {
+        if (refreshPeriodTicks == 0) {
             return;
         }
-        
-        updateTask = Bukkit.getScheduler().runTaskTimer(
-            bukkitPlugin,
-            this::updateAllSidebars,
-            0L, config.getUpdateInterval()
-        );
+
+        long delay = 1L + Math.floorMod(refreshStartTick - Bukkit.getCurrentTick(), refreshPeriodTicks);
+        refreshTasks.computeIfAbsent(player.getUniqueId(), ignored -> scheduler.entity(player).runRepeating(
+                Ticks.of(delay), Ticks.of(refreshPeriodTicks), task -> refresh(player)));
+    }
+
+    private void restartRefresh(Player player) {
+        cancel(refreshTasks.remove(player.getUniqueId()));
+        startRefresh(player);
     }
     
     /**
-     * Update all player sidebars.
+     * Refreshes the sidebar for the player that owns the task.
      */
-    private void updateAllSidebars() {
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            if (!isSidebarEnabled(player)) {
-                continue;
-            }
-            Scoreboard own = playerScoreboards.get(player.getUniqueId());
-            if (own != null && own.equals(player.getScoreboard())) {
-                mirrorMainTeams(player, own);
-                updateSidebar(player);
-            } else {
-                // Shows this sidebar once the slot is free again (another scoreboard was put away);
-                // while another scoreboard holds it, showSidebar leaves that one on screen
-                // (UltiKits/UltiSideBar#26).
-                showSidebar(player);
-            }
+    private void refresh(Player player) {
+        if (!isSidebarEnabled(player)) {
+            return;
+        }
+        Scoreboard own = playerScoreboards.get(player.getUniqueId());
+        if (own != null && own.equals(player.getScoreboard())) {
+            mirrorMainTeams(player, own);
+            updateSidebar(player);
+        } else {
+            // Shows this sidebar once the slot is free again (another scoreboard was put away);
+            // while another scoreboard holds it, showSidebar leaves that one on screen
+            // (UltiKits/UltiSideBar#26).
+            showSidebar(player);
         }
     }
 
@@ -284,7 +281,7 @@ public class SideBarService {
         Scoreboard scoreboard = playerScoreboards.get(player.getUniqueId());
         if (scoreboard == null) {
             scoreboard = Bukkit.getScoreboardManager().getNewScoreboard();
-            registerSidebarObjective(scoreboard);
+            registerSidebarObjective(scoreboard, renderTitle(player));
             playerScoreboards.put(player.getUniqueId(), scoreboard);
             copiedTeams.remove(player.getUniqueId());
         }
@@ -436,7 +433,7 @@ public class SideBarService {
             return;
         }
 
-        String title = parsePlaceholders(player, config.getTitle());
+        Component title = renderTitle(player);
         List<String> previous = contentCache.get(player.getUniqueId());
         Objective objective = scoreboard.getObjective(OBJECTIVE_NAME);
         // Set when the board no longer shows the lines last written, so every line is drawn again.
@@ -446,7 +443,7 @@ public class SideBarService {
         if (objective == null) {
             // Another plugin unregistered the objective. The new one starts empty, so the lines
             // remembered no longer describe what is shown.
-            objective = registerSidebarObjective(scoreboard);
+            objective = registerSidebarObjective(scoreboard, title);
             redraw = true;
             freshObjective = true;
         }
@@ -468,7 +465,7 @@ public class SideBarService {
         }
 
         // Get lines
-        List<String> lines = config.getLines();
+        List<String> lines = renderLines(player);
         if (lines == null || lines.isEmpty()) {
             return;
         }
@@ -484,10 +481,8 @@ public class SideBarService {
         }
 
         for (String line : lines) {
-            String parsed = parsePlaceholders(player, line);
-            parsed = ChatColor.translateAlternateColorCodes('&', parsed);
-
-            newContent.add(uniqueEntry(parsed, usedEntries));
+            String entry = LegacyConfigText.scoreEntry(parsePlaceholders(player, line));
+            newContent.add(uniqueEntry(entry, usedEntries));
         }
 
         // Check if content changed (performance optimization)
@@ -518,19 +513,34 @@ public class SideBarService {
     /**
      * Registers this service's objective on a board and puts it in the sidebar slot.
      */
-    private Objective registerSidebarObjective(Scoreboard scoreboard) {
-        Objective objective = scoreboard.registerNewObjective(OBJECTIVE_NAME, "dummy",
-                ChatColor.translateAlternateColorCodes('&', config.getTitle()));
+    private Objective registerSidebarObjective(Scoreboard scoreboard, Component title) {
+        Objective objective = scoreboard.registerNewObjective(OBJECTIVE_NAME, Criteria.DUMMY, title);
         objective.setDisplaySlot(DisplaySlot.SIDEBAR);
         return objective;
     }
 
-    private static void setDisplayName(Objective objective, String title) {
+    private static void setDisplayName(Objective objective, Component title) {
         try {
-            objective.setDisplayName(ChatColor.translateAlternateColorCodes('&', title));
+            objective.displayName(title);
         } catch (Exception ignored) {
             // Ignore title too long errors
         }
+    }
+
+    private Component renderTitle(Player player) {
+        String title = config.hasBuiltInTitle() ? renderLayoutText(player, "sidebar.layout.title") : config.getTitle();
+        return LegacyConfigText.text(parsePlaceholders(player, title));
+    }
+
+    private List<String> renderLines(Player player) {
+        if (!config.hasBuiltInLines()) {
+            return config.getLines();
+        }
+        return DEFAULT_LINES.stream().map(key -> key.isEmpty() ? "" : renderLayoutText(player, key)).toList();
+    }
+
+    private String renderLayoutText(Player player, String key) {
+        return LegacyComponentSerializer.legacyAmpersand().serialize(messages.render(messages.key(key), player));
     }
 
     /**
@@ -566,7 +576,7 @@ public class SideBarService {
         String candidate = base;
         String marker = "";
         while (usedEntries.contains(candidate)) {
-            marker = marker + ChatColor.RESET;
+            marker = marker + LegacyComponentSerializer.SECTION_CHAR + 'r';
             candidate = truncate(base, MAX_ENTRY_LENGTH - marker.length()) + marker;
         }
         usedEntries.add(candidate);
@@ -582,7 +592,7 @@ public class SideBarService {
             return text;
         }
         String cut = text.substring(0, Math.max(0, max));
-        if (cut.endsWith(String.valueOf(ChatColor.COLOR_CHAR))) {
+        if (cut.endsWith(String.valueOf(LegacyComponentSerializer.SECTION_CHAR))) {
             cut = cut.substring(0, cut.length() - 1);
         }
         return cut;
@@ -607,7 +617,7 @@ public class SideBarService {
      * on the first server tick, after every module has been loaded, whatever their load order.
      */
     public void scheduleOtherSidebarNotice() {
-        Bukkit.getScheduler().runTask(bukkitPlugin, this::reportOtherSidebar);
+        scheduler.global().run(this::reportOtherSidebar);
     }
 
     /**
@@ -621,7 +631,7 @@ public class SideBarService {
         for (UltiToolsPlugin module : UltiToolsPlugin.getPluginManager().getPluginList()) {
             if (OTHER_SIDEBAR_MODULE.equals(module.getPluginName())
                     && isOtherSidebarEnabled(module.getResourceFolderPath())) {
-                plugin.getLogger().info(plugin.i18n("sidebar_log_other_sidebar"));
+                plugin.getLogger().info(logText("sidebar.log.other_sidebar"));
                 return;
             }
         }
@@ -643,19 +653,17 @@ public class SideBarService {
      * Handle player join.
      */
     public void onPlayerJoin(Player player) {
+        startRefresh(player);
         if (isSidebarEnabledInDatabase(player.getUniqueId())) {
             // Delay to allow other plugins to load. A player who quits within the delay has already
             // been cleaned up by onPlayerQuit; enabling them anyway would leave a board and a cache
             // entry that nothing removes again (UltiKits/UltiSideBar#19).
-            Bukkit.getScheduler().runTaskLater(
-                bukkitPlugin,
-                () -> {
-                    if (player.isOnline()) {
-                        enableSidebar(player);
-                    }
-                },
-                10L
-            );
+            pendingJoins.computeIfAbsent(player.getUniqueId(), id -> scheduler.entity(player).runLater(Ticks.of(10), () -> {
+                pendingJoins.remove(id);
+                if (player.isOnline()) {
+                    enableSidebar(player);
+                }
+            }));
         }
     }
     
@@ -663,15 +671,32 @@ public class SideBarService {
      * Handle player quit.
      */
     public void onPlayerQuit(Player player) {
+        cancel(refreshTasks.remove(player.getUniqueId()));
+        cancel(pendingJoins.remove(player.getUniqueId()));
         playerScoreboards.remove(player.getUniqueId());
         contentCache.remove(player.getUniqueId());
         copiedTeams.remove(player.getUniqueId());
+    }
+
+    private static void cancel(TaskHandle task) {
+        if (task != null) {
+            task.cancel();
+        }
+    }
+
+    private String logText(String key) {
+        return PlainTextComponentSerializer.plainText().serialize(messages.render(messages.key(key), Audience.empty()));
+    }
+
+    public void onPlayerRespawn(Player player) {
+        restartRefresh(player);
     }
     
     /**
      * Handle world change.
      */
     public void onWorldChange(Player player) {
+        restartRefresh(player);
         if (config.getWorldBlacklist().contains(player.getWorld().getName())) {
             removeSidebar(player);
         } else if (isSidebarEnabled(player) && !playerScoreboards.containsKey(player.getUniqueId())) {

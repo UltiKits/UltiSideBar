@@ -5,13 +5,10 @@ import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.*;
+import com.ultikits.ultitools.text.Messages;
 
-import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-
-import java.util.Arrays;
-import java.util.List;
 
 /**
  * Sidebar toggle command.
@@ -23,12 +20,15 @@ import java.util.List;
 @CmdExecutor(
     alias = {"sidebar", "sb"},
     permission = "ultisidebar.toggle",
-    description = "sidebar_command_description"
+    description = "sidebar.command.description"
 )
 public class SideBarCommand extends BaseCommandExecutor {
     
     @Autowired
     private UltiToolsPlugin plugin;
+
+    @Autowired
+    private Messages messages;
 
     @Autowired
     private SideBarService sideBarService;
@@ -40,7 +40,7 @@ public class SideBarCommand extends BaseCommandExecutor {
         if (enabled) {
             sendOnReply(player);
         } else {
-            player.sendMessage(plugin.i18n("sidebar_toggle_off"));
+            messages.send(player, messages.key("sidebar.toggle.off"));
         }
     }
     
@@ -57,9 +57,9 @@ public class SideBarCommand extends BaseCommandExecutor {
      */
     private void sendOnReply(Player player) {
         if (sideBarService.isSlotTakenByAnother(player)) {
-            player.sendMessage(plugin.i18n("sidebar_toggle_on_occupied"));
+            messages.send(player, messages.key("sidebar.toggle.on_occupied"));
         } else {
-            player.sendMessage(plugin.i18n("sidebar_toggle_on"));
+            messages.send(player, messages.key("sidebar.toggle.on"));
         }
     }
     
@@ -67,43 +67,28 @@ public class SideBarCommand extends BaseCommandExecutor {
     @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
     public void off(@CmdSender Player player) {
         sideBarService.disableSidebar(player);
-        player.sendMessage(plugin.i18n("sidebar_toggle_off"));
+        messages.send(player, messages.key("sidebar.toggle.off"));
     }
     
     @CmdMapping(format = "reload", permission = "ultisidebar.admin")
     public void reload(@CmdSender CommandSender sender) {
         plugin.reloadSelf();
-        sender.sendMessage(plugin.i18n("sidebar_reloaded"));
+        messages.send(sender, messages.key("sidebar.lifecycle.reloaded"));
     }
     
     @CmdMapping(format = "")
     public void help(@CmdSender CommandSender sender) {
-        sender.sendMessage(plugin.i18n("sidebar_help_title"));
-        sender.sendMessage(plugin.i18n("sidebar_help_toggle"));
-        sender.sendMessage(plugin.i18n("sidebar_help_on"));
-        sender.sendMessage(plugin.i18n("sidebar_help_off"));
+        messages.send(sender, messages.key("sidebar.help.title"));
+        messages.send(sender, messages.key("sidebar.help.toggle"));
+        messages.send(sender, messages.key("sidebar.help.on"));
+        messages.send(sender, messages.key("sidebar.help.off"));
         if (sender.hasPermission("ultisidebar.admin")) {
-            sender.sendMessage(plugin.i18n("sidebar_help_reload"));
+            messages.send(sender, messages.key("sidebar.help.reload"));
         }
     }
     
     @Override
     protected void handleHelp(CommandSender sender) {
         help(sender);
-    }
-    
-    @Override
-    protected List<String> suggest(Player player, Command command, String[] args) {
-        if (args.length == 1) {
-            List<String> suggestions = Arrays.asList("toggle", "on", "off");
-            if (player.hasPermission("ultisidebar.admin")) {
-                suggestions = Arrays.asList("toggle", "on", "off", "reload");
-            }
-            String input = args[0].toLowerCase();
-            return suggestions.stream()
-                .filter(s -> s.startsWith(input))
-                .collect(java.util.stream.Collectors.toList());
-        }
-        return super.suggest(player, command, args);
     }
 }

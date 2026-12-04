@@ -1,26 +1,23 @@
 package com.ultikits.plugins.sidebar.config;
 
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.sidebar.UltiSideBar;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.exceptions.ConfigurationException;
-
+import com.ultikits.ultitools.testkit.UltiToolsTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.mockito.Answers;
-import org.mockito.Mockito;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * UltiKits/UltiSideBar#31: more than fifteen {@code lines} are refused and named at load, by design.
- * The limit is declared with {@code @Size(min = 1, max = 15)}; the framework checks every
+ * The limit is declared with {@code @Size(max = 15)}; the framework checks every
  * {@code @Size}/{@code @Range} bound while it loads the file and refuses the module, naming the field, the
  * count written and the bounds, without rewriting the operator's file. Nothing is dropped silently.
  * This pins that behaviour with the framework's real config init on a temporary folder.
@@ -28,32 +25,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 超过 15 行的 lines 在加载时被拒绝并点名（按设计）：框架拒绝加载本模块，并指出字段、行数和上限，不改写文件。
  */
 @DisplayName("sidebar.yml refuses more than fifteen lines at load (#31)")
+@UltiToolsTest(UltiSideBar.class)
 class SideBarConfigLinesLimitTest {
 
-    @TempDir
-    Path tempDir;
+    @Autowired
+    private UltiSideBar module;
 
     private File file() {
-        return new File(tempDir.toFile(), "config/sidebar.yml");
+        return new File(module.getResourceFolderPath(), "config/sidebar.yml");
     }
 
     private SideBarConfig load() throws IOException {
         Files.createDirectories(file().getParentFile().toPath());
-        UltiToolsPlugin plugin = Mockito.mock(UltiToolsPlugin.class, invocation -> {
-            String name = invocation.getMethod().getName();
-            if ("getConfigFolder".equals(name)) {
-                return tempDir.toString();
-            }
-            if ("getConfigFile".equals(name)) {
-                return new File(tempDir.toFile(), invocation.<String>getArgument(0));
-            }
-            if ("getPluginName".equals(name)) {
-                return "UltiSideBar";
-            }
-            return Answers.RETURNS_DEFAULTS.answer(invocation);
-        });
         SideBarConfig config = new SideBarConfig();
-        config.init(plugin);
+        config.init(module);
         return config;
     }
 
@@ -74,7 +59,7 @@ class SideBarConfigLinesLimitTest {
 
         assertThatThrownBy(this::load).isInstanceOf(ConfigurationException.class)
                 .hasMessageContaining("Module 'UltiSideBar' refused to load")
-                .hasMessageContaining("field 'lines' size 16 is out of bounds [1, 15]")
+                .hasMessageContaining("field 'lines' size 16 is out of bounds [0, 15]")
                 .hasMessageContaining("The file was not modified");
 
         assertThat(Files.readAllBytes(file().toPath())).as("the operator's file").isEqualTo(before);

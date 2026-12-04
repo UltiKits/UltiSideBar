@@ -1,0 +1,8 @@
+name: SidebarPaperProbe
+main: com.ultikits.testfixtures.sidebar.SidebarPaperProbe
+version: '1.0'
+api-version: '26.3'
+depend: [UltiTools, PlaceholderAPI]
+commands:
+  sidebartest:
+    description: Verify a rendered sidebar against the installed PlaceholderAPI
