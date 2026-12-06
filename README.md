@@ -2,9 +2,9 @@
 
 [![UltiTools](https://img.shields.io/badge/UltiTools--API-7.1.0%2B-blue.svg)](https://github.com/UltiKits/UltiTools-Reborn)
 
-Requires **UltiTools-API 7.1.0 or later**, Paper 26.3 and Java 25. An older framework refuses to load this module (`api-version: 710`).
+Requires **UltiTools-API 7.1.0 or later**. An older framework refuses to load this module (`api-version: 710`).
 
-需要 **UltiTools-API 7.1.0 或更高版本**、Paper 26.3 和 Java 25；更早的框架拒绝加载本模块（`api-version: 710`）。
+需要 **UltiTools-API 7.1.0 或更高版本**；更早的框架拒绝加载本模块（`api-version: 710`）。
 
 一个功能强大的 Minecraft 服务器侧边栏插件，基于 UltiTools-API 框架开发，支持 PlaceholderAPI 变量和玩家偏好持久化。
 
