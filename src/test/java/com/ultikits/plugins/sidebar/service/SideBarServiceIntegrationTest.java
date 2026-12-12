@@ -289,6 +289,28 @@ class SideBarServiceIntegrationTest {
     }
 
     @Test
+    void refreshCannotBypassTheJoinDelay(ServerMock server) {
+        var time = new TestTime(server);
+        config.setDefaultEnabled(true);
+        service.reload();
+        var main = server.getScoreboardManager().getMainScoreboard();
+        var player = server.addPlayer("SameTick");
+
+        // The five-tick refresh runs on ticks 1, 6 and 11.
+        for (int tick = 1; tick < 10; tick++) {
+            time.advanceTicks(1);
+            assertThat(player.getScoreboard()).as("board at tick %d", tick).isSameAs(main);
+        }
+        time.advanceTicks(1);
+        var sidebar = player.getScoreboard().getObjective(DisplaySlot.SIDEBAR);
+        assertThat(sidebar).isNotNull();
+
+        config.setLines(List.of("After join"));
+        time.advanceTicks(1);
+        assertThat(sidebar.getScore("After join").getScore()).isOne();
+    }
+
+    @Test
     void delayedJoinWaitsTenTicksAndQuitCancelsPendingWork(ServerMock server) throws Exception {
         var time = new TestTime(server);
         config.setUpdateInterval(20);
