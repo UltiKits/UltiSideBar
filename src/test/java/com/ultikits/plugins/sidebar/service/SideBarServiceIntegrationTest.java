@@ -382,6 +382,13 @@ class SideBarServiceIntegrationTest {
             assertThat(board.getObjective(DisplaySlot.PLAYER_LIST)).isNull();
             assertThat(board.getObjective(DisplaySlot.SIDEBAR).getName()).isEqualTo("sidebar");
             assertThat(main.getObjective(DisplaySlot.BELOW_NAME)).isSameAs(health);
+            assertThat(board.getObjective(DisplaySlot.BELOW_NAME)).isSameAs(below);
+            assertThat(below.getScore("Viewer").getScore()).isEqualTo(12);
+
+            main.clearSlot(DisplaySlot.BELOW_NAME);
+            time.advanceTicks(5);
+            assertThat(board.getObjective(DisplaySlot.BELOW_NAME)).isNull();
+            assertThat(board.getObjective(DisplaySlot.SIDEBAR).getName()).isEqualTo("sidebar");
         } finally {
             health.unregister();
             team.unregister();
