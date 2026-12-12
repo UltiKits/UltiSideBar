@@ -191,8 +191,8 @@ public class SideBarService {
      */
     private void refreshAllSidebars() {
         for (Player player : Bukkit.getOnlinePlayers()) {
+            removeSidebar(player);
             if (isSidebarEnabled(player)) {
-                removeSidebar(player);
                 showSidebar(player);
             }
         }

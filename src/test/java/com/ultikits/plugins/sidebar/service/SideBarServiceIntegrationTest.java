@@ -118,6 +118,31 @@ class SideBarServiceIntegrationTest {
         assertThat(service.toggleSidebar(player)).isFalse();
     }
 
+    @Test
+    void configOnlyReloadRemovesIneligibleBoards(ServerMock server) throws Exception {
+        var file = Path.of(module.getResourceFolderPath(), "config/sidebar.yml").toFile();
+        var yaml = YamlConfiguration.loadConfiguration(file);
+        yaml.set("default-enabled", true);
+        yaml.save(file);
+        config.reload();
+        assertThat(config.isDefaultEnabled()).isTrue();
+        var inherited = server.addPlayer("DefaultOn");
+        var occupied = server.addPlayer("OtherOwner");
+        var manager = server.getScoreboardManager();
+        var foreign = manager.getNewScoreboard();
+        new TestTime(server).advanceTicks(10);
+        assertThat(inherited.getScoreboard()).isNotSameAs(manager.getMainScoreboard());
+        occupied.setScoreboard(foreign);
+
+        yaml.set("default-enabled", false);
+        yaml.save(file);
+        config.reload();
+
+        assertThat(config.isDefaultEnabled()).isFalse();
+        assertThat(occupied.getScoreboard()).isSameAs(foreign);
+        assertThat(inherited.getScoreboard()).isSameAs(manager.getMainScoreboard());
+    }
+
     @BeforeEach
     void resetConfig() {
         config.setEnabled(true);
