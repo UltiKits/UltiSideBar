@@ -224,7 +224,8 @@ public class SideBarService {
         if (own != null && own.equals(player.getScoreboard())) {
             mirrorMainTeams(player, own);
             updateSidebar(player);
-        } else {
+        } else if (!pendingJoins.containsKey(player.getUniqueId())) {
+            // A refresh can run on tick one. Leave initial display to the delayed join task.
             // Shows this sidebar once the slot is free again (another scoreboard was put away);
             // while another scoreboard holds it, showSidebar leaves that one on screen
             // (UltiKits/UltiSideBar#26).

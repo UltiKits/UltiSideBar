@@ -112,6 +112,9 @@ straight to `SideBarService`. `onWorldChange` implements two independently obser
 as two rows — the reason the reconciliation table's `@EventListener` handler-method line reads 4
 rows against 3 methods.
 
+Periodic refresh cannot show a joining player's sidebar before the ten-tick join delay
+expires. The refresh schedule stays aligned with the server's existing interval.
+
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
 | ultisidebar.sidebar.auto-enable-on-join | 10 ticks (0.5s) after a player joins, auto-enable their sidebar IF their persisted preference (or, absent one, `default-enabled`) says enabled. The delayed callback re-checks `player.isOnline()` and does nothing for a player who quit during the 10-tick delay, so it leaves no `playerScoreboards`/`contentCache` entry for an offline player (`UltiKits/UltiSideBar#19`, fixed; earlier versions enabled the sidebar unconditionally and left that entry behind) | event | join the server with an enabled persisted preference, or no preference and `default-enabled: true` (the shipped default) | n/a | n/a | player | detailed | SideBarListener#onPlayerJoin, SideBarService#onPlayerJoin |
