@@ -4,6 +4,8 @@ sidebar.lifecycle.reloaded: "<green>UltiSideBar configuration has been reloaded!
 sidebar.toggle.on: "<green>Sidebar has been enabled!"
 sidebar.toggle.off: "<yellow>Sidebar has been disabled!"
 sidebar.toggle.on_occupied: "<yellow>Your sidebar is on, but another scoreboard is showing right now; this sidebar appears when that one is turned off."
+sidebar.toggle.server_disabled: "<yellow>Sidebars are disabled server-wide."
+sidebar.toggle.hidden_world: "<yellow>Your sidebar is enabled but hidden in this world."
 sidebar.command.description: "Toggle sidebar display"
 sidebar.help.title: "<gold>=== UltiSideBar Help ==="
 sidebar.help.toggle: "<yellow>/sidebar toggle<white> - Toggle sidebar"

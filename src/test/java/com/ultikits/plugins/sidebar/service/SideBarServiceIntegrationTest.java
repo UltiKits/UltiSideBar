@@ -5,6 +5,8 @@ import com.ultikits.plugins.sidebar.UltiSideBar;
 import com.ultikits.plugins.sidebar.config.SideBarConfig;
 import com.ultikits.plugins.sidebar.data.SideBarPreference;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.exceptions.DataAccessException;
+import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.scheduling.TaskHandle;
 import com.ultikits.ultitools.scheduling.TaskState;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
@@ -31,6 +33,8 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.*;
 
 @UltiToolsTest(value = UltiSideBar.class, config = {
         @ConfigOverride(module = UltiSideBar.class, entity = SideBarConfig.class, key = "default-enabled", value = "false"),
@@ -42,6 +46,133 @@ class SideBarServiceIntegrationTest {
     private SideBarService service;
     @Autowired
     private SideBarConfig config;
+
+    @Test
+    void automaticDisplayFollowsLaterDefaults(ServerMock server) {
+        config.setDefaultEnabled(true);
+        var player = server.addPlayer("Inherited");
+        var home = player.getLocation();
+        var main = server.getScoreboardManager().getMainScoreboard();
+        new TestTime(server).advanceTicks(10);
+        assertThat(player.getScoreboard()).isNotSameAs(main);
+        service.reload();
+        assertThat(player.getScoreboard()).isNotSameAs(main);
+        player.teleport(new Location(server.addSimpleWorld("world_event"), 0, 64, 0));
+        assertThat(player.getScoreboard()).isSameAs(main);
+        player.teleport(home);
+        assertThat(player.getScoreboard()).isNotSameAs(main);
+        assertThat(module.getDataOperator(SideBarPreference.class).query().where("player_uuid")
+                .eq(player.getUniqueId().toString()).list()).isEmpty();
+
+        config.setDefaultEnabled(false);
+        service.reload();
+        assertThat(player.getScoreboard()).isSameAs(main);
+    }
+
+    @Test
+    void delayedDisplayHonorsOffDuringJoin(ServerMock server) {
+        config.setDefaultEnabled(true);
+        var player = server.addPlayer("EarlyOff");
+        service.disableSidebar(player);
+        new TestTime(server).advanceTicks(10);
+        assertThat(player.getScoreboard()).isSameAs(server.getScoreboardManager().getMainScoreboard());
+    }
+
+    @Test
+    void refreshUsesSessionPreferences(ServerMock server) throws Exception {
+        var field = SideBarService.class.getDeclaredField("dataOperator");
+        field.setAccessible(true);
+        var storage = mock(DataOperator.class, delegatesTo(field.get(service)));
+        field.set(service, storage);
+        config.setDefaultEnabled(true);
+        var inherited = server.addPlayer("Inherited");
+        var explicit = server.addPlayer("Explicit");
+        verify(storage, times(2)).query();
+        service.enableSidebar(explicit);
+        clearInvocations(storage);
+
+        var time = new TestTime(server);
+        time.advanceTicks(20);
+        verifyNoInteractions(storage);
+        config.setDefaultEnabled(false);
+        assertThat(service.isSidebarEnabled(inherited)).isFalse();
+        assertThat(service.isSidebarEnabled(explicit)).isTrue();
+        verifyNoInteractions(storage);
+
+        service.disableSidebar(explicit);
+        clearInvocations(storage);
+        time.advanceTicks(10);
+        assertThat(service.isSidebarEnabled(explicit)).isFalse();
+        verifyNoInteractions(storage);
+        service.onPlayerQuit(explicit);
+        service.onPlayerJoin(explicit);
+        verify(storage).query();
+    }
+
+    @Test
+    void toggleReportsWhetherThePreferenceWasEnabled(ServerMock server) {
+        var player = server.addPlayer("ToggleResult");
+        config.setEnabled(false);
+        assertThat(service.toggleSidebar(player)).isFalse();
+        config.setEnabled(true);
+        assertThat(service.toggleSidebar(player)).isTrue();
+        assertThat(service.toggleSidebar(player)).isFalse();
+    }
+
+    @Test
+    void configOnlyReloadRemovesIneligibleBoards(ServerMock server) throws Exception {
+        var file = Path.of(module.getResourceFolderPath(), "config/sidebar.yml").toFile();
+        var yaml = YamlConfiguration.loadConfiguration(file);
+        yaml.set("default-enabled", true);
+        yaml.save(file);
+        config.reload();
+        assertThat(config.isDefaultEnabled()).isTrue();
+        var inherited = server.addPlayer("DefaultOn");
+        var occupied = server.addPlayer("OtherOwner");
+        var manager = server.getScoreboardManager();
+        var foreign = manager.getNewScoreboard();
+        new TestTime(server).advanceTicks(10);
+        assertThat(inherited.getScoreboard()).isNotSameAs(manager.getMainScoreboard());
+        occupied.setScoreboard(foreign);
+
+        yaml.set("default-enabled", false);
+        yaml.save(file);
+        config.reload();
+
+        assertThat(config.isDefaultEnabled()).isFalse();
+        assertThat(occupied.getScoreboard()).isSameAs(foreign);
+        assertThat(inherited.getScoreboard()).isSameAs(manager.getMainScoreboard());
+    }
+
+    @Test
+    void failedPreferenceReadBacksOffOutsideRefresh(ServerMock server) throws Exception {
+        var player = server.addPlayer("Unavailable");
+        service.onPlayerQuit(player);
+        config.setDefaultEnabled(true);
+        var field = SideBarService.class.getDeclaredField("dataOperator");
+        field.setAccessible(true);
+        var operator = module.getDataOperator(SideBarPreference.class);
+        var storage = mock(DataOperator.class, delegatesTo(operator));
+        doThrow(new DataAccessException("Storage unavailable")).when(storage).query();
+        field.set(service, storage);
+        var time = new TestTime(server);
+        var main = server.getScoreboardManager().getMainScoreboard();
+
+        service.onPlayerJoin(player);
+        time.advanceTicks(20);
+        verify(storage).query();
+        assertThat(player.getScoreboard()).isSameAs(main);
+        time.advanceTicks(80);
+        verify(storage, times(2)).query();
+        time.advanceTicks(199);
+        verify(storage, times(2)).query();
+        assertThat(player.getScoreboard()).isSameAs(main);
+
+        doAnswer(call -> operator.query()).when(storage).query();
+        time.advanceTicks(6);
+        verify(storage, times(3)).query();
+        assertThat(player.getScoreboard()).isNotSameAs(main);
+    }
 
     @BeforeEach
     void resetConfig() {
@@ -201,6 +332,7 @@ class SideBarServiceIntegrationTest {
         canonical.setId("a-canonical");
         operator.insert(follower);
         operator.insert(canonical);
+        service.reload();
 
         assertThat(service.isSidebarEnabled(player)).isFalse();
         service.enableSidebar(player);
@@ -217,6 +349,7 @@ class SideBarServiceIntegrationTest {
         var operator = module.getDataOperator(SideBarPreference.class);
         var preference = new SideBarPreference(player.getUniqueId().toString(), null);
         operator.insert(preference);
+        service.reload();
 
         assertThat(operator.query().where("player_uuid").eq(player.getUniqueId().toString()).list())
                 .singleElement().extracting(SideBarPreference::getEnabled).isNull();

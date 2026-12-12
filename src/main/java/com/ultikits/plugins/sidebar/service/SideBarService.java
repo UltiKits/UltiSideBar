@@ -6,6 +6,7 @@ import com.ultikits.plugins.sidebar.data.SideBarPreference;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Service;
+import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.interfaces.ConfigChangeListener;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.scheduling.Scheduler;
@@ -88,6 +89,10 @@ public class SideBarService {
     // Data operator for persistent storage
     private DataOperator<SideBarPreference> dataOperator;
     
+    private static final int FIRST_RETRY_TICKS = 100;
+    private static final int MAX_RETRY_TICKS = 1200;
+    // No entry means unknown. An empty Optional means the player follows the current default.
+    private final Map<UUID, Optional<Boolean>> preferences = new ConcurrentHashMap<>();
     private final Map<UUID, TaskHandle> refreshTasks = new HashMap<>();
     private final Map<UUID, TaskHandle> pendingJoins = new HashMap<>();
     private int refreshPeriodTicks;
@@ -133,12 +138,12 @@ public class SideBarService {
         refreshStartTick = Bukkit.getCurrentTick();
         
         // Initialize for online players. The stored preference decides; default-enabled applies only
-        // to a player with no stored preference, which isSidebarEnabledInDatabase already encodes
+        // to a player with no stored preference, which prefersSidebar already encodes
         // (UltiKits/UltiSideBar#20).
         for (Player player : Bukkit.getOnlinePlayers()) {
             startRefresh(player);
-            if (isSidebarEnabledInDatabase(player.getUniqueId())) {
-                enableSidebar(player);
+            if (isSidebarEnabled(player)) {
+                showSidebar(player);
             }
         }
     }
@@ -163,6 +168,7 @@ public class SideBarService {
             removeSidebar(player);
         }
         
+        preferences.clear();
         playerScoreboards.clear();
         contentCache.clear();
         copiedTeams.clear();
@@ -188,9 +194,9 @@ public class SideBarService {
      */
     private void refreshAllSidebars() {
         for (Player player : Bukkit.getOnlinePlayers()) {
+            removeSidebar(player);
             if (isSidebarEnabled(player)) {
-                removeSidebar(player);
-                enableSidebar(player);
+                showSidebar(player);
             }
         }
     }
@@ -217,7 +223,9 @@ public class SideBarService {
      * Refreshes the sidebar for the player that owns the task.
      */
     private void refresh(Player player) {
-        if (!isSidebarEnabled(player)) {
+        Optional<Boolean> preference = preferences.get(player.getUniqueId());
+        if (preference == null || !config.isEnabled() || !isWorldAllowed(player)
+                || !preference.orElseGet(config::isDefaultEnabled)) {
             return;
         }
         Scoreboard own = playerScoreboards.get(player.getUniqueId());
@@ -251,19 +259,22 @@ public class SideBarService {
      * Enable sidebar for player.
      */
     public void enableSidebar(Player player) {
+        enableSidebarWithResult(player);
+    }
+
+    public enum SidebarResult {
+        SHOWN, OCCUPIED, HIDDEN_IN_WORLD, SERVER_DISABLED, OFF
+    }
+
+    public SidebarResult enableSidebarWithResult(Player player) {
         if (!config.isEnabled()) {
-            return;
+            return SidebarResult.SERVER_DISABLED;
         }
-        
-        // Update database
         setSidebarEnabledInDatabase(player.getUniqueId(), true);
-        
-        // Check world blacklist
-        if (config.getWorldBlacklist().contains(player.getWorld().getName())) {
-            return;
+        if (!isWorldAllowed(player)) {
+            return SidebarResult.HIDDEN_IN_WORLD;
         }
-        
-        showSidebar(player);
+        return showSidebar(player);
     }
 
     /**
@@ -274,9 +285,9 @@ public class SideBarService {
      * the first one shown keeps it and this method changes nothing; the update loop shows this
      * sidebar once the slot is free again (maintainer decision 2026-09-27, UltiKits/UltiSideBar#26).
      */
-    private void showSidebar(Player player) {
+    private SidebarResult showSidebar(Player player) {
         if (isSlotTakenByAnother(player)) {
-            return;
+            return SidebarResult.OCCUPIED;
         }
         Scoreboard scoreboard = playerScoreboards.get(player.getUniqueId());
         if (scoreboard == null) {
@@ -291,6 +302,7 @@ public class SideBarService {
         }
 
         updateSidebar(player);
+        return SidebarResult.SHOWN;
     }
 
     /**
@@ -337,32 +349,42 @@ public class SideBarService {
      * Check if sidebar is enabled for player.
      */
     public boolean isSidebarEnabled(Player player) {
-        return config.isEnabled() && 
-               isSidebarEnabledInDatabase(player.getUniqueId()) &&
-               !config.getWorldBlacklist().contains(player.getWorld().getName());
+        return config.isEnabled() && loadForDisplay(player, FIRST_RETRY_TICKS) && isWorldAllowed(player);
     }
-    
-    /**
-     * Check if sidebar is enabled in database for player.
-     * Returns true if not found (default enabled based on config).
-     */
-    private boolean isSidebarEnabledInDatabase(UUID playerUuid) {
-        List<SideBarPreference> prefs = dataOperator.query()
-            .where("player_uuid")
-            .eq(playerUuid.toString())
-            .list();
 
-        if (prefs.isEmpty()) {
-            return config.isDefaultEnabled();
+    private boolean isWorldAllowed(Player player) {
+        return !config.getWorldBlacklist().contains(player.getWorld().getName());
+    }
+
+    private boolean loadForDisplay(Player player, int retryTicks) {
+        UUID id = player.getUniqueId();
+        try {
+            return prefersSidebar(id);
+        } catch (DataAccessException failure) {
+            plugin.getLogger().warn(failure.getMessage());
+            if (refreshPeriodTicks > 0) {
+                pendingJoins.computeIfAbsent(id, ignored -> scheduler.entity(player).runLater(Ticks.of(retryTicks), () -> {
+                    pendingJoins.remove(id);
+                    if (player.isOnline() && config.isEnabled() && !preferences.containsKey(id)) {
+                        loadForDisplay(player, Math.min(retryTicks * 2, MAX_RETRY_TICKS));
+                    }
+                }));
+            }
+            return false;
         }
+    }
 
-        SideBarPreference pref = selectCanonicalPreference(prefs);
-        if (pref == null) {
-            return config.isDefaultEnabled();
-        }
+    private boolean prefersSidebar(UUID playerUuid) {
+        return preferences.computeIfAbsent(playerUuid, this::loadPreference)
+                .orElseGet(config::isDefaultEnabled);
+    }
 
-        Boolean enabled = pref.getEnabled();
-        return enabled != null ? enabled : config.isDefaultEnabled();
+    private Optional<Boolean> loadPreference(UUID playerUuid) {
+        List<SideBarPreference> rows = dataOperator.query()
+                .where("player_uuid")
+                .eq(playerUuid.toString())
+                .list();
+        return Optional.ofNullable(selectCanonicalPreference(rows)).map(SideBarPreference::getEnabled);
     }
 
     /**
@@ -396,10 +418,12 @@ public class SideBarService {
         } else {
             // Update the deterministic canonical row; do not delete or migrate duplicates.
             SideBarPreference pref = selectCanonicalPreference(existing);
-            if (pref != null) {
-                dataOperator.update("enabled", enabled, pref.getId());
+            if (pref == null) {
+                return;
             }
+            dataOperator.update("enabled", enabled, pref.getId());
         }
+        preferences.put(playerUuid, Optional.of(enabled));
     }
     
     /**
@@ -408,15 +432,18 @@ public class SideBarService {
      * @return true if now enabled
      */
     public boolean toggleSidebar(Player player) {
-        if (isSidebarEnabledInDatabase(player.getUniqueId())) {
-            disableSidebar(player);
-            return false;
-        } else {
-            enableSidebar(player);
-            return true;
-        }
+        SidebarResult result = toggleSidebarWithResult(player);
+        return result != SidebarResult.OFF && result != SidebarResult.SERVER_DISABLED;
     }
-    
+
+    public SidebarResult toggleSidebarWithResult(Player player) {
+        if (prefersSidebar(player.getUniqueId())) {
+            disableSidebar(player);
+            return SidebarResult.OFF;
+        }
+        return enableSidebarWithResult(player);
+    }
+
     /**
      * Update sidebar for player.
      * <p>
@@ -654,14 +681,14 @@ public class SideBarService {
      */
     public void onPlayerJoin(Player player) {
         startRefresh(player);
-        if (isSidebarEnabledInDatabase(player.getUniqueId())) {
+        if (loadForDisplay(player, FIRST_RETRY_TICKS)) {
             // Delay to allow other plugins to load. A player who quits within the delay has already
             // been cleaned up by onPlayerQuit; enabling them anyway would leave a board and a cache
             // entry that nothing removes again (UltiKits/UltiSideBar#19).
             pendingJoins.computeIfAbsent(player.getUniqueId(), id -> scheduler.entity(player).runLater(Ticks.of(10), () -> {
                 pendingJoins.remove(id);
-                if (player.isOnline()) {
-                    enableSidebar(player);
+                if (player.isOnline() && isSidebarEnabled(player)) {
+                    showSidebar(player);
                 }
             }));
         }
@@ -673,6 +700,7 @@ public class SideBarService {
     public void onPlayerQuit(Player player) {
         cancel(refreshTasks.remove(player.getUniqueId()));
         cancel(pendingJoins.remove(player.getUniqueId()));
+        preferences.remove(player.getUniqueId());
         playerScoreboards.remove(player.getUniqueId());
         contentCache.remove(player.getUniqueId());
         copiedTeams.remove(player.getUniqueId());
@@ -697,10 +725,10 @@ public class SideBarService {
      */
     public void onWorldChange(Player player) {
         restartRefresh(player);
-        if (config.getWorldBlacklist().contains(player.getWorld().getName())) {
+        if (!isWorldAllowed(player)) {
             removeSidebar(player);
         } else if (isSidebarEnabled(player) && !playerScoreboards.containsKey(player.getUniqueId())) {
-            enableSidebar(player);
+            showSidebar(player);
         }
     }
 }

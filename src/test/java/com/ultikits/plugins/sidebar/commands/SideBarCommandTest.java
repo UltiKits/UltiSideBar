@@ -25,6 +25,39 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SideBarCommandTest {
     @Autowired
     private Messages messages;
+    @Autowired
+    private SideBarConfig config;
+
+    @Test
+    void reportsServerDisablement(ServerMock server) {
+        var player = player(server, "GlobalOff", Locale.US, false);
+        config.setEnabled(false);
+        try {
+            for (String verb : new String[]{"on", "toggle"}) {
+                assertThat(server.dispatchCommand(player, "sidebar " + verb)).isTrue();
+                assertThat(PlainTextComponentSerializer.plainText().serialize(player.nextComponentMessage()))
+                        .isEqualTo("Sidebars are disabled server-wide.");
+                assertThat(player.nextComponentMessage()).isNull();
+                assertThat(player.getScoreboard()).isSameAs(server.getScoreboardManager().getMainScoreboard());
+            }
+        } finally {
+            config.setEnabled(true);
+        }
+        server.dispatchCommand(player, "sidebar toggle");
+        assertReply(player, "sidebar.toggle.on");
+    }
+
+    @Test
+    void reportsWorldRestriction(ServerMock server) {
+        var player = player(server, "Hidden", Locale.US, false);
+        var home = player.getLocation();
+        player.teleport(server.addSimpleWorld("world_event").getSpawnLocation());
+        server.dispatchCommand(player, "sidebar on");
+        assertThat(PlainTextComponentSerializer.plainText().serialize(player.nextComponentMessage()))
+                .isEqualTo("Your sidebar is enabled but hidden in this world.");
+        player.teleport(home);
+        assertThat(player.getScoreboard().getObjective(DisplaySlot.SIDEBAR)).isNotNull();
+    }
 
     @Test
     void togglesAndTellsEachClientInItsLanguage(ServerMock server) {
