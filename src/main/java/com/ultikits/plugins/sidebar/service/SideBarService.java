@@ -137,8 +137,8 @@ public class SideBarService {
         // (UltiKits/UltiSideBar#20).
         for (Player player : Bukkit.getOnlinePlayers()) {
             startRefresh(player);
-            if (isSidebarEnabledInDatabase(player.getUniqueId())) {
-                enableSidebar(player);
+            if (isSidebarEnabled(player)) {
+                showSidebar(player);
             }
         }
     }
@@ -190,7 +190,7 @@ public class SideBarService {
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (isSidebarEnabled(player)) {
                 removeSidebar(player);
-                enableSidebar(player);
+                showSidebar(player);
             }
         }
     }
@@ -660,8 +660,8 @@ public class SideBarService {
             // entry that nothing removes again (UltiKits/UltiSideBar#19).
             pendingJoins.computeIfAbsent(player.getUniqueId(), id -> scheduler.entity(player).runLater(Ticks.of(10), () -> {
                 pendingJoins.remove(id);
-                if (player.isOnline()) {
-                    enableSidebar(player);
+                if (player.isOnline() && isSidebarEnabled(player)) {
+                    showSidebar(player);
                 }
             }));
         }
@@ -700,7 +700,7 @@ public class SideBarService {
         if (config.getWorldBlacklist().contains(player.getWorld().getName())) {
             removeSidebar(player);
         } else if (isSidebarEnabled(player) && !playerScoreboards.containsKey(player.getUniqueId())) {
-            enableSidebar(player);
+            showSidebar(player);
         }
     }
 }

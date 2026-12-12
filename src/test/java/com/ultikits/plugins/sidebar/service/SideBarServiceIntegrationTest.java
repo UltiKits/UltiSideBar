@@ -43,6 +43,37 @@ class SideBarServiceIntegrationTest {
     @Autowired
     private SideBarConfig config;
 
+    @Test
+    void automaticDisplayFollowsLaterDefaults(ServerMock server) {
+        config.setDefaultEnabled(true);
+        var player = server.addPlayer("Inherited");
+        var home = player.getLocation();
+        var main = server.getScoreboardManager().getMainScoreboard();
+        new TestTime(server).advanceTicks(10);
+        assertThat(player.getScoreboard()).isNotSameAs(main);
+        service.reload();
+        assertThat(player.getScoreboard()).isNotSameAs(main);
+        player.teleport(new Location(server.addSimpleWorld("world_event"), 0, 64, 0));
+        assertThat(player.getScoreboard()).isSameAs(main);
+        player.teleport(home);
+        assertThat(player.getScoreboard()).isNotSameAs(main);
+        assertThat(module.getDataOperator(SideBarPreference.class).query().where("player_uuid")
+                .eq(player.getUniqueId().toString()).list()).isEmpty();
+
+        config.setDefaultEnabled(false);
+        service.reload();
+        assertThat(player.getScoreboard()).isSameAs(main);
+    }
+
+    @Test
+    void delayedDisplayHonorsOffDuringJoin(ServerMock server) {
+        config.setDefaultEnabled(true);
+        var player = server.addPlayer("EarlyOff");
+        service.disableSidebar(player);
+        new TestTime(server).advanceTicks(10);
+        assertThat(player.getScoreboard()).isSameAs(server.getScoreboardManager().getMainScoreboard());
+    }
+
     @BeforeEach
     void resetConfig() {
         config.setEnabled(true);
