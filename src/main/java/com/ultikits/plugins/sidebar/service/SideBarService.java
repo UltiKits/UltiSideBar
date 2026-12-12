@@ -81,10 +81,8 @@ public class SideBarService {
     // Content cache for performance optimization (avoid unnecessary scoreboard updates)
     private final Map<UUID, List<String>> contentCache = new ConcurrentHashMap<>();
 
-    // The main-scoreboard teams copied onto each player's sidebar board, so only those are ever changed
-    // or removed (UltiKits/UltiSideBar#27)
-    private final Map<UUID, Map<String, Team>> copiedTeams = new ConcurrentHashMap<>();
-    
+    private final Map<UUID, MainBoardMirror> boardMirrors = new ConcurrentHashMap<>();
+
     // Data operator for persistent storage
     private DataOperator<SideBarPreference> dataOperator;
     
@@ -165,7 +163,7 @@ public class SideBarService {
         
         playerScoreboards.clear();
         contentCache.clear();
-        copiedTeams.clear();
+        boardMirrors.clear();
     }
     
     /**
@@ -222,7 +220,7 @@ public class SideBarService {
         }
         Scoreboard own = playerScoreboards.get(player.getUniqueId());
         if (own != null && own.equals(player.getScoreboard())) {
-            mirrorMainTeams(player, own);
+            mirrorMainBoard(player, own);
             updateSidebar(player);
         } else if (!pendingJoins.containsKey(player.getUniqueId())) {
             // A refresh can run on tick one. Leave initial display to the delayed join task.
@@ -233,18 +231,14 @@ public class SideBarService {
         }
     }
 
-    /**
-     * Copies the main scoreboard's teams onto a private sidebar board, so name prefixes and every
-     * other main-board team stay visible to the player viewing it (UltiKits/UltiSideBar#27).
-     */
-    private void mirrorMainTeams(Player player, Scoreboard board) {
+    private void mirrorMainBoard(Player player, Scoreboard board) {
         if (board == null) {
             return;
         }
         ScoreboardManager manager = Bukkit.getScoreboardManager();
         if (manager != null) {
-            MainTeamMirror.mirror(manager.getMainScoreboard(), board,
-                    copiedTeams.computeIfAbsent(player.getUniqueId(), uuid -> new HashMap<>()));
+            boardMirrors.computeIfAbsent(player.getUniqueId(), uuid -> new MainBoardMirror())
+                    .mirror(manager.getMainScoreboard(), board);
         }
     }
     
@@ -284,9 +278,9 @@ public class SideBarService {
             scoreboard = Bukkit.getScoreboardManager().getNewScoreboard();
             registerSidebarObjective(scoreboard, renderTitle(player));
             playerScoreboards.put(player.getUniqueId(), scoreboard);
-            copiedTeams.remove(player.getUniqueId());
+            boardMirrors.remove(player.getUniqueId());
         }
-        mirrorMainTeams(player, scoreboard);
+        mirrorMainBoard(player, scoreboard);
         if (!scoreboard.equals(player.getScoreboard())) {
             player.setScoreboard(scoreboard);
         }
@@ -324,7 +318,7 @@ public class SideBarService {
     public void removeSidebar(Player player) {
         Scoreboard own = playerScoreboards.remove(player.getUniqueId());
         contentCache.remove(player.getUniqueId());
-        copiedTeams.remove(player.getUniqueId());
+        boardMirrors.remove(player.getUniqueId());
         
         // Return the player to the main scoreboard only while this module's board is on screen:
         // another plugin's scoreboard stays where it is (UltiKits/UltiSideBar#26).
@@ -676,7 +670,7 @@ public class SideBarService {
         cancel(pendingJoins.remove(player.getUniqueId()));
         playerScoreboards.remove(player.getUniqueId());
         contentCache.remove(player.getUniqueId());
-        copiedTeams.remove(player.getUniqueId());
+        boardMirrors.remove(player.getUniqueId());
     }
 
     private static void cancel(TaskHandle task) {
