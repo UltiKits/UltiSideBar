@@ -16,9 +16,10 @@ for UAT execution and issue reconciliation — the public description of these f
   not a re-derived slug. An ID changes only when the feature's identity changes, never on
   rewording. IDs are unique within a repository.
 - **Kind**, exactly these eight values: `command`, `config`, `event`, `gui`, `scheduled`,
-  `placeholder`, `persistence`, `gate`. Each maps one-to-one onto a reconciliation-table line,
-  except the two `ultisidebar.lifecycle.*` `event` rows under `## Lifecycle Hooks`, which are
-  framework-invoked lifecycle hooks with no annotation site to reconcile against.
+  `placeholder`, `persistence`, `gate`. The
+  [reconciliation table](#reconciliation-command-family) shows how to check each Kind in the
+  source. The two `ultisidebar.lifecycle.*` `event` rows under `## Lifecycle Hooks` describe
+  framework-invoked hooks and are outside the handler count.
   This module has no `gui` rows (no GUI page class — a Bukkit scoreboard sidebar is not an
   inventory), no `scheduled` rows (periodic refresh uses an entity `Scheduler` task, not an
   `@Scheduled` annotation; the cadence is documented in `update-interval`), no
@@ -71,6 +72,20 @@ annotation kind measured below), so none of the three traps this command family 
 repository — the same robust command is still used, because it must work unmodified across all 18
 repositories.
 
+Run the command above from the repository root with `.` for `<repo-root>` and the annotation
+name you want to count from the table below for `AnnotationName`.
+
+| Kind | Source check |
+|---|---|
+| `command` | Count `@CmdMapping` methods. |
+| `config` | Count the six keys with `@ConfigEntry`. The layout and comment rows describe those keys. |
+| `event` | Count `@EventHandler` methods. World changes account for two rows. See [Sidebar Lifecycle Events](#sidebar-lifecycle-events) for the row and method counts. |
+| `gui` | No GUI page classes. |
+| `scheduled` | Count `@Scheduled` methods. |
+| `placeholder` | No PlaceholderAPI expansions registered. |
+| `persistence` | Count `@Table` classes. |
+| `gate` | Count `@ConditionalOnConfig` sites. |
+
 **Positive control:** the line-start form returns `@CmdExecutor` = 1, `@CmdMapping` = 5,
 `@EventListener` = 1 (class), `@EventHandler` = 3 (handler methods), `@Scheduled` = 0,
 `@ConditionalOnConfig` = 0, `@ConfigEntity` = 1 (class), `@ConfigEntry` = 6, `@Table` = 1 —
@@ -83,8 +98,7 @@ confirmed by reading the source directly: 5 `@CmdMapping` sites on `SideBarComma
 `SideBarPreference`, not by trusting the count alone. This document's command-row count
 matches the `@CmdMapping` annotation-site count exactly (5 against 5); its event-row count is 4
 against 3 handler methods, because `onWorldChange` implements two independently observable
-behaviours (see `## Sidebar Lifecycle Events` below), with the reason stated once here and in the
-reconciliation table.
+behaviours (see [Sidebar Lifecycle Events](#sidebar-lifecycle-events) below).
 The two further `event`-Kind rows under `## Lifecycle Hooks` are not `@EventHandler` sites and are
 not counted against that line: they are the framework-invoked `UltiSideBar#onReload()`/
 `#onUnregister()` lifecycle hooks, catalogued as `event` because the framework, not a player command
@@ -161,7 +175,7 @@ A player views exactly one scoreboard at a time, and team prefixes, suffixes, co
 options come from the scoreboard the player is viewing. This module shows its sidebar on a private
 per-player scoreboard, so the rows below state how it treats the server's main scoreboard and another
 module's sidebar (maintainer decision 2026-09-27). They are behaviours of `SideBarService`, not
-annotation sites, and are not counted in the reconciliation table.
+annotation sites, and are outside the [annotation counts](#reconciliation-command-family).
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
