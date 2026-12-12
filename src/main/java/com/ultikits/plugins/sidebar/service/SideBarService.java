@@ -88,6 +88,8 @@ public class SideBarService {
     // Data operator for persistent storage
     private DataOperator<SideBarPreference> dataOperator;
     
+    // Empty means the player still follows the current server default.
+    private final Map<UUID, Optional<Boolean>> preferences = new ConcurrentHashMap<>();
     private final Map<UUID, TaskHandle> refreshTasks = new HashMap<>();
     private final Map<UUID, TaskHandle> pendingJoins = new HashMap<>();
     private int refreshPeriodTicks;
@@ -133,7 +135,7 @@ public class SideBarService {
         refreshStartTick = Bukkit.getCurrentTick();
         
         // Initialize for online players. The stored preference decides; default-enabled applies only
-        // to a player with no stored preference, which isSidebarEnabledInDatabase already encodes
+        // to a player with no stored preference, which prefersSidebar already encodes
         // (UltiKits/UltiSideBar#20).
         for (Player player : Bukkit.getOnlinePlayers()) {
             startRefresh(player);
@@ -163,6 +165,7 @@ public class SideBarService {
             removeSidebar(player);
         }
         
+        preferences.clear();
         playerScoreboards.clear();
         contentCache.clear();
         copiedTeams.clear();
@@ -338,31 +341,21 @@ public class SideBarService {
      */
     public boolean isSidebarEnabled(Player player) {
         return config.isEnabled() && 
-               isSidebarEnabledInDatabase(player.getUniqueId()) &&
+               prefersSidebar(player.getUniqueId()) &&
                !config.getWorldBlacklist().contains(player.getWorld().getName());
     }
     
-    /**
-     * Check if sidebar is enabled in database for player.
-     * Returns true if not found (default enabled based on config).
-     */
-    private boolean isSidebarEnabledInDatabase(UUID playerUuid) {
-        List<SideBarPreference> prefs = dataOperator.query()
-            .where("player_uuid")
-            .eq(playerUuid.toString())
-            .list();
+    private boolean prefersSidebar(UUID playerUuid) {
+        return preferences.computeIfAbsent(playerUuid, this::loadPreference)
+                .orElseGet(config::isDefaultEnabled);
+    }
 
-        if (prefs.isEmpty()) {
-            return config.isDefaultEnabled();
-        }
-
-        SideBarPreference pref = selectCanonicalPreference(prefs);
-        if (pref == null) {
-            return config.isDefaultEnabled();
-        }
-
-        Boolean enabled = pref.getEnabled();
-        return enabled != null ? enabled : config.isDefaultEnabled();
+    private Optional<Boolean> loadPreference(UUID playerUuid) {
+        List<SideBarPreference> rows = dataOperator.query()
+                .where("player_uuid")
+                .eq(playerUuid.toString())
+                .list();
+        return Optional.ofNullable(selectCanonicalPreference(rows)).map(SideBarPreference::getEnabled);
     }
 
     /**
@@ -396,10 +389,12 @@ public class SideBarService {
         } else {
             // Update the deterministic canonical row; do not delete or migrate duplicates.
             SideBarPreference pref = selectCanonicalPreference(existing);
-            if (pref != null) {
-                dataOperator.update("enabled", enabled, pref.getId());
+            if (pref == null) {
+                return;
             }
+            dataOperator.update("enabled", enabled, pref.getId());
         }
+        preferences.put(playerUuid, Optional.of(enabled));
     }
     
     /**
@@ -408,7 +403,7 @@ public class SideBarService {
      * @return true if now enabled
      */
     public boolean toggleSidebar(Player player) {
-        if (isSidebarEnabledInDatabase(player.getUniqueId())) {
+        if (prefersSidebar(player.getUniqueId())) {
             disableSidebar(player);
             return false;
         } else {
@@ -654,7 +649,7 @@ public class SideBarService {
      */
     public void onPlayerJoin(Player player) {
         startRefresh(player);
-        if (isSidebarEnabledInDatabase(player.getUniqueId())) {
+        if (prefersSidebar(player.getUniqueId())) {
             // Delay to allow other plugins to load. A player who quits within the delay has already
             // been cleaned up by onPlayerQuit; enabling them anyway would leave a board and a cache
             // entry that nothing removes again (UltiKits/UltiSideBar#19).
@@ -673,6 +668,7 @@ public class SideBarService {
     public void onPlayerQuit(Player player) {
         cancel(refreshTasks.remove(player.getUniqueId()));
         cancel(pendingJoins.remove(player.getUniqueId()));
+        preferences.remove(player.getUniqueId());
         playerScoreboards.remove(player.getUniqueId());
         contentCache.remove(player.getUniqueId());
         copiedTeams.remove(player.getUniqueId());

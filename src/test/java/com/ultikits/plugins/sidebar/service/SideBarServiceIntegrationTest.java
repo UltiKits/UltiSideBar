@@ -5,6 +5,7 @@ import com.ultikits.plugins.sidebar.UltiSideBar;
 import com.ultikits.plugins.sidebar.config.SideBarConfig;
 import com.ultikits.plugins.sidebar.data.SideBarPreference;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.scheduling.TaskHandle;
 import com.ultikits.ultitools.scheduling.TaskState;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
@@ -31,6 +32,8 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.*;
 
 @UltiToolsTest(value = UltiSideBar.class, config = {
         @ConfigOverride(module = UltiSideBar.class, entity = SideBarConfig.class, key = "default-enabled", value = "false"),
@@ -72,6 +75,37 @@ class SideBarServiceIntegrationTest {
         service.disableSidebar(player);
         new TestTime(server).advanceTicks(10);
         assertThat(player.getScoreboard()).isSameAs(server.getScoreboardManager().getMainScoreboard());
+    }
+
+    @Test
+    void refreshUsesSessionPreferences(ServerMock server) throws Exception {
+        var field = SideBarService.class.getDeclaredField("dataOperator");
+        field.setAccessible(true);
+        var storage = mock(DataOperator.class, delegatesTo(field.get(service)));
+        field.set(service, storage);
+        config.setDefaultEnabled(true);
+        var inherited = server.addPlayer("Inherited");
+        var explicit = server.addPlayer("Explicit");
+        verify(storage, times(2)).query();
+        service.enableSidebar(explicit);
+        clearInvocations(storage);
+
+        var time = new TestTime(server);
+        time.advanceTicks(20);
+        verifyNoInteractions(storage);
+        config.setDefaultEnabled(false);
+        assertThat(service.isSidebarEnabled(inherited)).isFalse();
+        assertThat(service.isSidebarEnabled(explicit)).isTrue();
+        verifyNoInteractions(storage);
+
+        service.disableSidebar(explicit);
+        clearInvocations(storage);
+        time.advanceTicks(10);
+        assertThat(service.isSidebarEnabled(explicit)).isFalse();
+        verifyNoInteractions(storage);
+        service.onPlayerQuit(explicit);
+        service.onPlayerJoin(explicit);
+        verify(storage).query();
     }
 
     @BeforeEach
@@ -232,6 +266,7 @@ class SideBarServiceIntegrationTest {
         canonical.setId("a-canonical");
         operator.insert(follower);
         operator.insert(canonical);
+        service.reload();
 
         assertThat(service.isSidebarEnabled(player)).isFalse();
         service.enableSidebar(player);
@@ -248,6 +283,7 @@ class SideBarServiceIntegrationTest {
         var operator = module.getDataOperator(SideBarPreference.class);
         var preference = new SideBarPreference(player.getUniqueId().toString(), null);
         operator.insert(preference);
+        service.reload();
 
         assertThat(operator.query().where("player_uuid").eq(player.getUniqueId().toString()).list())
                 .singleElement().extracting(SideBarPreference::getEnabled).isNull();
