@@ -697,6 +697,10 @@ public class SideBarService {
      * Handle world change.
      */
     public void onWorldChange(Player player) {
+        // A teleport inside an earlier join listener can arrive before onPlayerJoin starts refresh.
+        if (!refreshTasks.containsKey(player.getUniqueId())) {
+            return;
+        }
         restartRefresh(player);
         if (config.getWorldBlacklist().contains(player.getWorld().getName())) {
             removeSidebar(player);
