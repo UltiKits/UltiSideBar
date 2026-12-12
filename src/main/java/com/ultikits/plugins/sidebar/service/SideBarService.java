@@ -134,11 +134,9 @@ public class SideBarService {
         // to a player with no stored preference, which isSidebarEnabledInDatabase already encodes
         // (UltiKits/UltiSideBar#20).
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (pendingJoins.containsKey(player.getUniqueId())) {
-                continue;
-            }
+            // Refresh survives cancellation of a pending join and defers initial display itself.
             startRefresh(player);
-            if (isSidebarEnabledInDatabase(player.getUniqueId())) {
+            if (!pendingJoins.containsKey(player.getUniqueId()) && isSidebarEnabledInDatabase(player.getUniqueId())) {
                 enableSidebar(player);
             }
         }
@@ -230,7 +228,8 @@ public class SideBarService {
         if (own != null && own.equals(player.getScoreboard())) {
             mirrorMainTeams(player, own);
             updateSidebar(player);
-        } else {
+        } else if (!pendingJoins.containsKey(player.getUniqueId())) {
+            // A refresh can run on tick one. Leave initial display to the delayed join task.
             // Shows this sidebar once the slot is free again (another scoreboard was put away);
             // while another scoreboard holds it, showSidebar leaves that one on screen
             // (UltiKits/UltiSideBar#26).
@@ -270,11 +269,7 @@ public class SideBarService {
         }
         
         // An explicit enable supersedes the delayed join, even after a reload.
-        TaskHandle pending = pendingJoins.remove(player.getUniqueId());
-        if (pending != null) {
-            pending.cancel();
-            startRefresh(player);
-        }
+        cancel(pendingJoins.remove(player.getUniqueId()));
         showSidebar(player);
     }
 
@@ -325,6 +320,7 @@ public class SideBarService {
      * Disable sidebar for player.
      */
     public void disableSidebar(Player player) {
+        cancel(pendingJoins.remove(player.getUniqueId()));
         setSidebarEnabledInDatabase(player.getUniqueId(), false);
         removeSidebar(player);
     }
@@ -671,13 +667,8 @@ public class SideBarService {
             // been cleaned up by onPlayerQuit; enabling them anyway would leave a board and a cache
             // entry that nothing removes again (UltiKits/UltiSideBar#19).
             pendingJoins.computeIfAbsent(player.getUniqueId(), id -> scheduler.entity(player).runLater(Ticks.of(10), () -> {
-                pendingJoins.remove(id);
-                if (player.isOnline()) {
-                    // A reload during the delay discarded the old refresh task.
-                    startRefresh(player);
-                    if (isSidebarEnabled(player)) {
-                        showSidebar(player);
-                    }
+                if (pendingJoins.remove(id) != null && player.isOnline() && isSidebarEnabled(player)) {
+                    showSidebar(player);
                 }
             }));
         }
@@ -712,8 +703,14 @@ public class SideBarService {
      * Handle world change.
      */
     public void onWorldChange(Player player) {
-        restartRefresh(player);
-        if (config.getWorldBlacklist().contains(player.getWorld().getName())) {
+        boolean blacklisted = config.getWorldBlacklist().contains(player.getWorld().getName());
+        if (refreshTasks.containsKey(player.getUniqueId())) {
+            restartRefresh(player);
+        } else if (!blacklisted) {
+            // Before our join listener runs, only an explicitly shown sidebar may need hiding.
+            return;
+        }
+        if (blacklisted) {
             removeSidebar(player);
         } else if (!pendingJoins.containsKey(player.getUniqueId()) && isSidebarEnabled(player)
                 && !playerScoreboards.containsKey(player.getUniqueId())) {
