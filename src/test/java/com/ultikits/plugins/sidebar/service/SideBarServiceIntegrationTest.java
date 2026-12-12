@@ -5,6 +5,7 @@ import com.ultikits.plugins.sidebar.UltiSideBar;
 import com.ultikits.plugins.sidebar.config.SideBarConfig;
 import com.ultikits.plugins.sidebar.data.SideBarPreference;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.scheduling.TaskHandle;
 import com.ultikits.ultitools.scheduling.TaskState;
@@ -141,6 +142,36 @@ class SideBarServiceIntegrationTest {
         assertThat(config.isDefaultEnabled()).isFalse();
         assertThat(occupied.getScoreboard()).isSameAs(foreign);
         assertThat(inherited.getScoreboard()).isSameAs(manager.getMainScoreboard());
+    }
+
+    @Test
+    void failedPreferenceReadBacksOffOutsideRefresh(ServerMock server) throws Exception {
+        var player = server.addPlayer("Unavailable");
+        service.onPlayerQuit(player);
+        config.setDefaultEnabled(true);
+        var field = SideBarService.class.getDeclaredField("dataOperator");
+        field.setAccessible(true);
+        var operator = module.getDataOperator(SideBarPreference.class);
+        var storage = mock(DataOperator.class, delegatesTo(operator));
+        doThrow(new DataAccessException("Storage unavailable")).when(storage).query();
+        field.set(service, storage);
+        var time = new TestTime(server);
+        var main = server.getScoreboardManager().getMainScoreboard();
+
+        service.onPlayerJoin(player);
+        time.advanceTicks(20);
+        verify(storage).query();
+        assertThat(player.getScoreboard()).isSameAs(main);
+        time.advanceTicks(80);
+        verify(storage, times(2)).query();
+        time.advanceTicks(199);
+        verify(storage, times(2)).query();
+        assertThat(player.getScoreboard()).isSameAs(main);
+
+        doAnswer(call -> operator.query()).when(storage).query();
+        time.advanceTicks(6);
+        verify(storage, times(3)).query();
+        assertThat(player.getScoreboard()).isNotSameAs(main);
     }
 
     @BeforeEach
