@@ -64,8 +64,8 @@ find <repo-root> -path '*/src/main/java/*' -name '*.java' -not -path '*/target/*
   -not -path '*/.worktrees/*' -print0 | xargs -0 grep -nE '^[[:space:]]*@AnnotationName\b' | wc -l
 ```
 
-This module is a single-root, single-file-per-class Maven project (8 files under
-`src/main/java`, no worktree directory, no javadoc/string-literal false positive found for any
+This module is a single-root, single-file-per-class Maven project (no worktree directory,
+no javadoc/string-literal false positive found for any
 annotation kind measured below), so none of the three traps this command family defeats
 (multi-root layout, git worktrees, javadoc/string mentions) actually changes any count for this
 repository — the same robust command is still used, because it must work unmodified across all 18
