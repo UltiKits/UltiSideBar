@@ -675,7 +675,9 @@ public class SideBarService {
                 if (player.isOnline()) {
                     // A reload during the delay discarded the old refresh task.
                     startRefresh(player);
-                    enableSidebar(player);
+                    if (isSidebarEnabled(player)) {
+                        showSidebar(player);
+                    }
                 }
             }));
         }

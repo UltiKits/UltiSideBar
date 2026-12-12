@@ -318,6 +318,31 @@ class SideBarServiceIntegrationTest {
         }
     }
 
+    @Test
+    void delayedJoinUsesTheReloadedDefault(ServerMock server) throws Exception {
+        var time = new TestTime(server);
+        var file = Path.of(module.getResourceFolderPath(), "config/sidebar.yml").toFile();
+        var yaml = YamlConfiguration.loadConfiguration(file);
+        yaml.set("update-interval", 20);
+        yaml.set("default-enabled", true);
+        yaml.save(file);
+        module.reloadSelf();
+        assertThat(config.isDefaultEnabled()).isTrue();
+        time.advanceTicks(1);
+        var player = server.addPlayer("DefaultChange");
+        time.advanceTicks(1);
+
+        yaml.set("default-enabled", false);
+        yaml.save(file);
+        module.reloadSelf();
+        assertThat(config.isDefaultEnabled()).isFalse();
+
+        time.advanceTicks(9);
+        assertThat(player.getScoreboard()).isSameAs(server.getScoreboardManager().getMainScoreboard());
+        assertThat(module.getDataOperator(SideBarPreference.class).query().where("player_uuid")
+                .eq(player.getUniqueId().toString()).list()).isEmpty();
+    }
+
     private enum JoinEvent {
         WORLD_CHANGE, CONFIG_CHANGE, SERVICE_RELOAD
     }
