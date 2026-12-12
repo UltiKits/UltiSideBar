@@ -108,6 +108,16 @@ class SideBarServiceIntegrationTest {
         verify(storage).query();
     }
 
+    @Test
+    void toggleReportsWhetherThePreferenceWasEnabled(ServerMock server) {
+        var player = server.addPlayer("ToggleResult");
+        config.setEnabled(false);
+        assertThat(service.toggleSidebar(player)).isFalse();
+        config.setEnabled(true);
+        assertThat(service.toggleSidebar(player)).isTrue();
+        assertThat(service.toggleSidebar(player)).isFalse();
+    }
+
     @BeforeEach
     void resetConfig() {
         config.setEnabled(true);

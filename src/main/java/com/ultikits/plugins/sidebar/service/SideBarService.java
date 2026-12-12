@@ -254,19 +254,22 @@ public class SideBarService {
      * Enable sidebar for player.
      */
     public void enableSidebar(Player player) {
+        enableSidebarWithResult(player);
+    }
+
+    public enum SidebarResult {
+        SHOWN, OCCUPIED, HIDDEN_IN_WORLD, SERVER_DISABLED, OFF
+    }
+
+    public SidebarResult enableSidebarWithResult(Player player) {
         if (!config.isEnabled()) {
-            return;
+            return SidebarResult.SERVER_DISABLED;
         }
-        
-        // Update database
         setSidebarEnabledInDatabase(player.getUniqueId(), true);
-        
-        // Check world blacklist
         if (config.getWorldBlacklist().contains(player.getWorld().getName())) {
-            return;
+            return SidebarResult.HIDDEN_IN_WORLD;
         }
-        
-        showSidebar(player);
+        return showSidebar(player);
     }
 
     /**
@@ -277,9 +280,9 @@ public class SideBarService {
      * the first one shown keeps it and this method changes nothing; the update loop shows this
      * sidebar once the slot is free again (maintainer decision 2026-09-27, UltiKits/UltiSideBar#26).
      */
-    private void showSidebar(Player player) {
+    private SidebarResult showSidebar(Player player) {
         if (isSlotTakenByAnother(player)) {
-            return;
+            return SidebarResult.OCCUPIED;
         }
         Scoreboard scoreboard = playerScoreboards.get(player.getUniqueId());
         if (scoreboard == null) {
@@ -294,6 +297,7 @@ public class SideBarService {
         }
 
         updateSidebar(player);
+        return SidebarResult.SHOWN;
     }
 
     /**
@@ -403,15 +407,18 @@ public class SideBarService {
      * @return true if now enabled
      */
     public boolean toggleSidebar(Player player) {
+        SidebarResult result = toggleSidebarWithResult(player);
+        return result != SidebarResult.OFF && result != SidebarResult.SERVER_DISABLED;
+    }
+
+    public SidebarResult toggleSidebarWithResult(Player player) {
         if (prefersSidebar(player.getUniqueId())) {
             disableSidebar(player);
-            return false;
-        } else {
-            enableSidebar(player);
-            return true;
+            return SidebarResult.OFF;
         }
+        return enableSidebarWithResult(player);
     }
-    
+
     /**
      * Update sidebar for player.
      * <p>
