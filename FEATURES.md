@@ -94,6 +94,7 @@ or config read, triggers them.
 
 `SideBarCommand` uses UltiTools' Brigadier registration. Its aliases are `sidebar` and `sb`, the
 root permission is `ultisidebar.toggle`, and the description key is `sidebar.command.description`.
+Automatic display does not check permissions. The unregistered root node defaults to OP. Grant it explicitly for non-OP players to change their preference.
 Bare `/sidebar` and `/sidebar help` display the same help; only admins see the `reload` entry.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |

@@ -93,6 +93,14 @@ class PluginMetadataTest {
     }
 
     @Test
+    void readmeDocumentsTogglePermission() throws Exception {
+        String text = read(projectFile("README.md"));
+        assertThat(text.lines().filter(line -> line.startsWith("| `ultisidebar.toggle` |")))
+                .singleElement().asString().endsWith("| OP |");
+        assertThat(text).contains("permission set ultisidebar.toggle true");
+    }
+
+    @Test
     @DisplayName("plugin.yml declares api-version 710")
     void declaresApiVersion710() throws Exception {
         YamlConfiguration yml = shippedPluginYml();
