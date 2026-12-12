@@ -72,17 +72,18 @@ repository — the same robust command is still used, because it must work unmod
 repositories.
 
 **Positive control:** the line-start form returns `@CmdExecutor` = 1, `@CmdMapping` = 5,
-`@EventListener` = 1 (class), `@EventHandler` = 3 (handler methods), `@Scheduled` = 0,
+`@EventListener` = 1 (class), `@EventHandler` = 4 (handler methods), `@Scheduled` = 0,
 `@ConditionalOnConfig` = 0, `@ConfigEntity` = 1 (class), `@ConfigEntry` = 6, `@Table` = 1 —
 confirmed by reading the source directly: 5 `@CmdMapping` sites on `SideBarCommand#toggle`,
 `SideBarCommand#on`, `SideBarCommand#off`, `SideBarCommand#reload` and `SideBarCommand#help`
-(empty format, bare command); 3 `@EventHandler` sites on `SideBarListener#onPlayerJoin`,
-`SideBarListener#onPlayerQuit` and `SideBarListener#onWorldChange`; 6 `@ConfigEntry` sites on
+(empty format, bare command); 4 `@EventHandler` sites on `SideBarListener#onPlayerJoin`,
+`SideBarListener#onPlayerQuit`, `SideBarListener#onPlayerRespawn` and
+`SideBarListener#onWorldChange`; 6 `@ConfigEntry` sites on
 `SideBarConfig#enabled`, `SideBarConfig#title`, `SideBarConfig#updateInterval`, `SideBarConfig#lines`,
 `SideBarConfig#worldBlacklist` and `SideBarConfig#defaultEnabled`; and 1 `@Table` site on
 `SideBarPreference`, not by trusting the count alone. This document's command-row count
-matches the `@CmdMapping` annotation-site count exactly (5 against 5); its event-row count is 4
-against 3 handler methods, because `onWorldChange` implements two independently observable
+matches the `@CmdMapping` annotation-site count exactly (5 against 5); its event-row count is 5
+against 4 handler methods, because `onWorldChange` implements two independently observable
 behaviours (see `## Sidebar Lifecycle Events` below), with the reason stated once here and in the
 reconciliation table.
 The two further `event`-Kind rows under `## Lifecycle Hooks` are not `@EventHandler` sites and are
@@ -106,11 +107,11 @@ Bare `/sidebar` and `/sidebar help` display the same help; only admins see the `
 
 ## Sidebar Lifecycle Events
 
-`SideBarListener` — one `@EventListener` class with 3 `@EventHandler` methods, each delegating
+`SideBarListener` — one `@EventListener` class with 4 `@EventHandler` methods, each delegating
 straight to `SideBarService`. `onWorldChange` implements two independently observable behaviours
 (hiding the sidebar on entering a blacklisted world, and re-showing it on leaving one), catalogued
-as two rows — the reason the reconciliation table's `@EventListener` handler-method line reads 4
-rows against 3 methods.
+as two rows — the reason the reconciliation table's `@EventListener` handler-method line reads 5
+rows against 4 methods.
 
 Periodic refresh cannot show a joining player's sidebar before the ten-tick join delay
 expires. The refresh schedule stays aligned with the server's existing interval.
