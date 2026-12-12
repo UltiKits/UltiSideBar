@@ -10,8 +10,10 @@ import com.ultikits.ultitools.scheduling.TaskState;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.time.TestTime;
+import io.papermc.paper.scoreboard.numbers.NumberFormat;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -19,11 +21,13 @@ import org.bukkit.event.player.PlayerRespawnEvent.RespawnReason;
 import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.RenderType;
+import org.bukkit.scoreboard.ScoreboardManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockito.Mockito;
 
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -345,19 +349,24 @@ class SideBarServiceIntegrationTest {
     @Test
     void mirrorsMainDisplays(ServerMock server) {
         var time = new TestTime(server);
-        var main = server.getScoreboardManager().getMainScoreboard();
-        // MockBukkit enumerates only team members in Scoreboard#getEntries.
-        var team = main.registerNewTeam("viewers");
-        team.addEntry("Viewer");
-        var health = main.registerNewObjective("health", Criteria.DUMMY, Component.text("HP"));
-        var list = main.registerNewObjective("sidebar", Criteria.DUMMY, Component.text("Points"));
-        try {
+        // MockBukkit does not implement Paper's objective or score number formats.
+        var source = FakeObjectives.board();
+        var main = source.scoreboard;
+        var manager = Mockito.mock(ScoreboardManager.class);
+        var target = FakeObjectives.board().scoreboard;
+        Mockito.when(manager.getMainScoreboard()).thenReturn(main);
+        Mockito.when(manager.getNewScoreboard()).thenReturn(target);
+        var player = server.addPlayer("Viewer");
+        player.setScoreboard(main);
+        try (var bukkit = Mockito.mockStatic(Bukkit.class, Mockito.CALLS_REAL_METHODS)) {
+            bukkit.when(Bukkit::getScoreboardManager).thenReturn(manager);
+            var health = main.registerNewObjective("health", Criteria.DUMMY, Component.text("HP"));
+            var list = main.registerNewObjective("sidebar", Criteria.DUMMY, Component.text("Points"));
             health.setRenderType(RenderType.HEARTS);
             health.setDisplaySlot(DisplaySlot.BELOW_NAME);
             list.setDisplaySlot(DisplaySlot.PLAYER_LIST);
             health.getScore("Viewer").setScore(18);
             list.getScore("Viewer").setScore(0);
-            var player = server.addPlayer("Viewer");
             service.enableSidebar(player);
             var board = player.getScoreboard();
             var below = board.getObjective(DisplaySlot.BELOW_NAME);
@@ -377,7 +386,7 @@ class SideBarServiceIntegrationTest {
             assertThat(tab.getScore("Viewer").isScoreSet()).isFalse();
             assertThat(tab.displayName()).isEqualTo(Component.text("Wins"));
 
-            main.clearSlot(DisplaySlot.PLAYER_LIST);
+            source.clearSlot(DisplaySlot.PLAYER_LIST);
             time.advanceTicks(5);
             assertThat(board.getObjective(DisplaySlot.PLAYER_LIST)).isNull();
             assertThat(board.getObjective(DisplaySlot.SIDEBAR).getName()).isEqualTo("sidebar");
@@ -385,15 +394,45 @@ class SideBarServiceIntegrationTest {
             assertThat(board.getObjective(DisplaySlot.BELOW_NAME)).isSameAs(below);
             assertThat(below.getScore("Viewer").getScore()).isEqualTo(12);
 
-            main.clearSlot(DisplaySlot.BELOW_NAME);
+            source.clearSlot(DisplaySlot.BELOW_NAME);
             time.advanceTicks(5);
             assertThat(board.getObjective(DisplaySlot.BELOW_NAME)).isNull();
             assertThat(board.getObjective(DisplaySlot.SIDEBAR).getName()).isEqualTo("sidebar");
-        } finally {
-            health.unregister();
-            team.unregister();
-            list.unregister();
         }
+    }
+
+    @Test
+    void mirrorsNumberFormats() {
+        var main = FakeObjectives.board();
+        var target = FakeObjectives.board();
+        var mirror = new MainBoardMirror();
+        var points = main.register("points", "Points");
+        points.setDisplaySlot(DisplaySlot.PLAYER_LIST);
+        var fixed = NumberFormat.fixed(Component.text("VIP"));
+        points.numberFormat(fixed);
+        var score = points.getScore("Viewer");
+        score.setScore(7);
+        score.numberFormat(NumberFormat.blank());
+
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        var copy = target.slots.get(DisplaySlot.PLAYER_LIST);
+        assertThat(copy.numberFormat()).isEqualTo(fixed);
+        assertThat(copy.getScore("Viewer").numberFormat()).isEqualTo(NumberFormat.blank());
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        assertThat(target.formatWrites).isEqualTo(2);
+
+        points.numberFormat(NumberFormat.blank());
+        score.numberFormat(fixed);
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        assertThat(copy.numberFormat()).isEqualTo(NumberFormat.blank());
+        assertThat(copy.getScore("Viewer").numberFormat()).isEqualTo(fixed);
+
+        points.numberFormat(null);
+        score.numberFormat(null);
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        assertThat(copy.numberFormat()).isNull();
+        assertThat(copy.getScore("Viewer").numberFormat()).isNull();
+        assertThat(target.scoreWrites).isOne();
     }
 
     @Test

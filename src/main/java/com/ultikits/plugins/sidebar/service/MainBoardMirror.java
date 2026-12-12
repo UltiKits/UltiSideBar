@@ -10,6 +10,7 @@ import org.bukkit.scoreboard.Team;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /** Tracks only the copies owned by one private sidebar board. */
@@ -57,6 +58,10 @@ final class MainBoardMirror {
         if (copy.getRenderType() != source.getRenderType()) {
             copy.setRenderType(source.getRenderType());
         }
+        var format = source.numberFormat();
+        if (!Objects.equals(format, copy.numberFormat())) {
+            copy.numberFormat(format);
+        }
         for (String entry : entries) {
             Score original = source.getScore(entry);
             Score mirrored = copy.getScore(entry);
@@ -64,6 +69,10 @@ final class MainBoardMirror {
                 int value = original.getScore();
                 if (!mirrored.isScoreSet() || mirrored.getScore() != value) {
                     mirrored.setScore(value);
+                }
+                var override = original.numberFormat();
+                if (!Objects.equals(override, mirrored.numberFormat())) {
+                    mirrored.numberFormat(override);
                 }
             } else if (mirrored.isScoreSet()) {
                 mirrored.resetScore();

@@ -1,9 +1,11 @@
 package com.ultikits.plugins.sidebar.service;
 
+import io.papermc.paper.scoreboard.numbers.NumberFormat;
 import net.kyori.adventure.text.Component;
 import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
+import org.bukkit.scoreboard.RenderType;
 import org.bukkit.scoreboard.Score;
 import org.bukkit.scoreboard.Scoreboard;
 
@@ -41,6 +43,7 @@ final class FakeObjectives {
         int boardWideResets;
         /** How many times a score was written, by anyone. */
         int scoreWrites;
+        int formatWrites;
         String rejectedScore;
         boolean rejectTitle;
 
@@ -56,6 +59,17 @@ final class FakeObjectives {
             Map<String, Integer> own = new LinkedHashMap<>();
             scores.put(objective, own);
             objectives.put(name, objective);
+            RenderType[] render = {RenderType.INTEGER};
+            lenient().when(objective.getRenderType()).thenAnswer(inv -> render[0]);
+            lenient().doAnswer(inv -> render[0] = inv.getArgument(0)).when(objective).setRenderType(any());
+            NumberFormat[] format = {null};
+            Map<String, NumberFormat> overrides = new LinkedHashMap<>();
+            lenient().when(objective.numberFormat()).thenAnswer(inv -> format[0]);
+            lenient().doAnswer(inv -> {
+                formatWrites++;
+                format[0] = inv.getArgument(0);
+                return null;
+            }).when(objective).numberFormat(any());
             Component[] title = {displayName};
             lenient().when(objective.getName()).thenReturn(name);
             lenient().when(objective.displayName()).thenAnswer(inv -> title[0]);
@@ -74,7 +88,7 @@ final class FakeObjectives {
                 }
                 return null;
             }).when(objective).setDisplaySlot(any());
-            lenient().when(objective.getScore(anyString())).thenAnswer(inv -> score(objective, inv.<String>getArgument(0)));
+            lenient().when(objective.getScore(anyString())).thenAnswer(inv -> score(objective, inv.getArgument(0), overrides));
             lenient().doAnswer(inv -> {
                 objectives.remove(name);
                 slots.values().removeIf(held -> held == objective);
@@ -84,8 +98,14 @@ final class FakeObjectives {
             return objective;
         }
 
-        private Score score(Objective objective, String entry) {
+        private Score score(Objective objective, String entry, Map<String, NumberFormat> overrides) {
             Score score = mock(Score.class);
+            lenient().when(score.numberFormat()).thenAnswer(inv -> overrides.get(entry));
+            lenient().doAnswer(inv -> {
+                formatWrites++;
+                overrides.put(entry, inv.getArgument(0));
+                return null;
+            }).when(score).numberFormat(any());
             lenient().when(score.getEntry()).thenReturn(entry);
             lenient().when(score.isScoreSet()).thenAnswer(inv -> scores.containsKey(objective)
                     && scores.get(objective).containsKey(entry));
@@ -102,6 +122,7 @@ final class FakeObjectives {
             lenient().doAnswer(inv -> {
                 if (scores.containsKey(objective)) {
                     scores.get(objective).remove(entry);
+                    overrides.remove(entry);
                 }
                 return null;
             }).when(score).resetScore();
