@@ -697,8 +697,14 @@ public class SideBarService {
      * Handle world change.
      */
     public void onWorldChange(Player player) {
-        restartRefresh(player);
-        if (config.getWorldBlacklist().contains(player.getWorld().getName())) {
+        boolean blacklisted = config.getWorldBlacklist().contains(player.getWorld().getName());
+        if (refreshTasks.containsKey(player.getUniqueId())) {
+            restartRefresh(player);
+        } else if (!blacklisted) {
+            // Before our join listener runs, only an explicitly shown sidebar may need hiding.
+            return;
+        }
+        if (blacklisted) {
             removeSidebar(player);
         } else if (isSidebarEnabled(player) && !playerScoreboards.containsKey(player.getUniqueId())) {
             enableSidebar(player);

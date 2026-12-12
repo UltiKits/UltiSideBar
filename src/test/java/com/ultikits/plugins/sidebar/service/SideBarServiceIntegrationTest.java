@@ -15,6 +15,11 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent.RespawnReason;
 import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
@@ -22,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 
 import java.nio.file.Path;
@@ -52,6 +58,54 @@ class SideBarServiceIntegrationTest {
         config.setTitle("&6Test Server");
         config.setLines(List.of("First", "Second"));
         service.reload();
+    }
+
+    @Test
+    void teleportBeforeJoinHandlerWaitsForJoinDelay(ServerMock server) {
+        config.setDefaultEnabled(true);
+        var time = new TestTime(server);
+        server.addSimpleWorld("home");
+        var lobby = server.addSimpleWorld("lobby");
+        var main = server.getScoreboardManager().getMainScoreboard();
+        server.getPluginManager().registerEvents(new Listener() {
+            @EventHandler(priority = EventPriority.LOWEST)
+            public void teleportOnJoin(PlayerJoinEvent event) {
+                HandlerList.unregisterAll(this);
+                event.getPlayer().teleport(new Location(lobby, 0, 64, 0));
+            }
+        }, MockBukkit.createMockPlugin());
+
+        var player = server.addPlayer("EarlyTeleport");
+        assertThat(player.getWorld()).isSameAs(lobby);
+        assertThat(player.getScoreboard()).as("during join").isSameAs(main);
+        time.advanceTicks(9);
+        assertThat(player.getScoreboard()).as("tick nine").isSameAs(main);
+        time.advanceTicks(1);
+        assertThat(player.getScoreboard().getObjective(DisplaySlot.SIDEBAR)).isNotNull();
+    }
+
+    @Test
+    void earlyJoinTeleportHidesExplicitSidebarInBlacklistedWorld(ServerMock server) {
+        var time = new TestTime(server);
+        server.addSimpleWorld("home");
+        var blocked = server.addSimpleWorld("world_event");
+        var main = server.getScoreboardManager().getMainScoreboard();
+        server.getPluginManager().registerEvents(new Listener() {
+            @EventHandler(priority = EventPriority.LOWEST)
+            public void teleportOnJoin(PlayerJoinEvent event) {
+                HandlerList.unregisterAll(this);
+                var player = event.getPlayer();
+                service.enableSidebar(player);
+                assertThat(player.getScoreboard().getObjective(DisplaySlot.SIDEBAR)).isNotNull();
+                player.teleport(new Location(blocked, 0, 64, 0));
+            }
+        }, MockBukkit.createMockPlugin());
+
+        var player = server.addPlayer("BlockedJoin");
+        assertThat(player.getWorld()).isSameAs(blocked);
+        assertThat(player.getScoreboard()).as("after teleport").isSameAs(main);
+        time.advanceTicks(10);
+        assertThat(player.getScoreboard()).as("tick ten").isSameAs(main);
     }
 
     @Test
