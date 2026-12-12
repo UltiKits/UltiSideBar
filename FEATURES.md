@@ -73,7 +73,7 @@ repository — the same robust command is still used, because it must work unmod
 repositories.
 
 Run the command above from the repository root with `.` for `<repo-root>` and the annotation
-name you want to count from the table below for `AnnotationName`.
+name without its leading `@` for `AnnotationName`. Use `CmdMapping` to count `@CmdMapping` methods.
 
 | Kind | Source check |
 |---|---|
