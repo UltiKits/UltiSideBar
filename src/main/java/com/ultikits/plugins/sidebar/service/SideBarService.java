@@ -314,6 +314,7 @@ public class SideBarService {
      * Disable sidebar for player.
      */
     public void disableSidebar(Player player) {
+        cancel(pendingJoins.remove(player.getUniqueId()));
         setSidebarEnabledInDatabase(player.getUniqueId(), false);
         removeSidebar(player);
     }
@@ -660,8 +661,7 @@ public class SideBarService {
             // been cleaned up by onPlayerQuit; enabling them anyway would leave a board and a cache
             // entry that nothing removes again (UltiKits/UltiSideBar#19).
             pendingJoins.computeIfAbsent(player.getUniqueId(), id -> scheduler.entity(player).runLater(Ticks.of(10), () -> {
-                pendingJoins.remove(id);
-                if (player.isOnline()) {
+                if (pendingJoins.remove(id) != null && player.isOnline()) {
                     enableSidebar(player);
                 }
             }));
