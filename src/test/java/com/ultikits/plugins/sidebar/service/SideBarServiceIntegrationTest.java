@@ -318,6 +318,47 @@ class SideBarServiceIntegrationTest {
         }
     }
 
+    private enum JoinEvent {
+        WORLD_CHANGE, CONFIG_CHANGE, SERVICE_RELOAD
+    }
+
+    @ParameterizedTest
+    @EnumSource(JoinEvent.class)
+    void automaticDisplayWaitsForTheOriginalJoinTask(JoinEvent event, ServerMock server) throws Exception {
+        var time = new TestTime(server);
+        config.setUpdateInterval(20);
+        config.setDefaultEnabled(true);
+        service.reload();
+        time.advanceTicks(1); // Join just after the first periodic refresh slot.
+        var main = server.getScoreboardManager().getMainScoreboard();
+        var player = server.addPlayer("LobbyJoin");
+        time.advanceTicks(1);
+        assertThat(player.getScoreboard()).isSameAs(main);
+
+        switch (event) {
+            case WORLD_CHANGE -> assertThat(player.teleport(
+                    new Location(server.addSimpleWorld("lobby"), 0, 64, 0))).isTrue();
+            case CONFIG_CHANGE -> {
+                var file = Path.of(module.getResourceFolderPath(), "config/sidebar.yml").toFile();
+                var yaml = YamlConfiguration.loadConfiguration(file);
+                yaml.set("default-enabled", true);
+                yaml.set("title", "Lobby");
+                yaml.save(file);
+                config.reload();
+            }
+            case SERVICE_RELOAD -> service.reload();
+        }
+        assertThat(player.getScoreboard()).as("after %s on tick one", event).isSameAs(main);
+        time.advanceTicks(8);
+        assertThat(player.getScoreboard()).as("tick nine").isSameAs(main);
+        time.advanceTicks(1);
+        var sidebar = player.getScoreboard().getObjective(DisplaySlot.SIDEBAR);
+        assertThat(sidebar).isNotNull();
+        config.setLines(List.of("After join"));
+        time.advanceTicks(12);
+        assertThat(sidebar.getScore("After join").getScore()).isOne();
+    }
+
     @Test
     void enteringAndLeavingBlacklistedWorldPreservesPlayerPreference(ServerMock server) {
         var player = server.addPlayer("WorldChange");

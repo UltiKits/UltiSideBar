@@ -120,6 +120,8 @@ rows against 3 methods.
 | ultisidebar.sidebar.world-blacklist-show | Leaving a blacklisted world for a non-blacklisted one re-shows the sidebar, IF the player's sidebar is otherwise enabled (config `enabled: true`, persisted preference enabled) and it is not already being displayed | event | change from a world listed in `world-blacklist` into one that is not, with an otherwise-enabled sidebar | n/a | n/a | player | brief | SideBarListener#onWorldChange, SideBarService#onWorldChange |
 | ultisidebar.sidebar.refresh-across-respawn-and-dimension | A visible sidebar keeps refreshing at `update-interval` after the player respawns or enters another non-blacklisted dimension; the player does not need to enable it again. | event | respawn after dying or enter a non-blacklisted dimension with the sidebar enabled | n/a | n/a | player | detailed | SideBarService#startRefresh |
 
+World changes and configuration refreshes, including module reloads, leave initial display to the original join task.
+
 ## Persistence
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |

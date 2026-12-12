@@ -117,9 +117,7 @@ public class SideBarService {
             plugin.getLogger().warn(logText("sidebar.log.papi_missing"));
         }
         
-        // Register the config change listener. reload() runs shutdown() and then init(), and
-        // shutdown() removes the listener this method added, so exactly one stays registered however
-        // often the module reloads (UltiKits/UltiSideBar#21).
+        // Keep exactly one config change listener across reloads (UltiKits/UltiSideBar#21).
         if (changeListener != null) {
             config.removeChangeListener(changeListener);
         }
@@ -136,6 +134,9 @@ public class SideBarService {
         // to a player with no stored preference, which isSidebarEnabledInDatabase already encodes
         // (UltiKits/UltiSideBar#20).
         for (Player player : Bukkit.getOnlinePlayers()) {
+            if (pendingJoins.containsKey(player.getUniqueId())) {
+                continue;
+            }
             startRefresh(player);
             if (isSidebarEnabledInDatabase(player.getUniqueId())) {
                 enableSidebar(player);
@@ -147,11 +148,15 @@ public class SideBarService {
      * Shutdown the service.
      */
     public void shutdown() {
+        pendingJoins.values().forEach(TaskHandle::cancel);
+        pendingJoins.clear();
+        resetSidebars();
+    }
+
+    private void resetSidebars() {
         refreshPeriodTicks = 0;
         refreshTasks.values().forEach(TaskHandle::cancel);
         refreshTasks.clear();
-        pendingJoins.values().forEach(TaskHandle::cancel);
-        pendingJoins.clear();
 
         if (changeListener != null) {
             config.removeChangeListener(changeListener);
@@ -172,7 +177,8 @@ public class SideBarService {
      * Reload configuration and refresh all sidebars.
      */
     public void reload() {
-        shutdown();
+        // Keep each pending join on its original ten-tick deadline.
+        resetSidebars();
         init();
     }
     
@@ -188,7 +194,7 @@ public class SideBarService {
      */
     private void refreshAllSidebars() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (isSidebarEnabled(player)) {
+            if (!pendingJoins.containsKey(player.getUniqueId()) && isSidebarEnabled(player)) {
                 removeSidebar(player);
                 enableSidebar(player);
             }
@@ -263,6 +269,12 @@ public class SideBarService {
             return;
         }
         
+        // An explicit enable supersedes the delayed join, even after a reload.
+        TaskHandle pending = pendingJoins.remove(player.getUniqueId());
+        if (pending != null) {
+            pending.cancel();
+            startRefresh(player);
+        }
         showSidebar(player);
     }
 
@@ -661,6 +673,8 @@ public class SideBarService {
             pendingJoins.computeIfAbsent(player.getUniqueId(), id -> scheduler.entity(player).runLater(Ticks.of(10), () -> {
                 pendingJoins.remove(id);
                 if (player.isOnline()) {
+                    // A reload during the delay discarded the old refresh task.
+                    startRefresh(player);
                     enableSidebar(player);
                 }
             }));
@@ -699,7 +713,8 @@ public class SideBarService {
         restartRefresh(player);
         if (config.getWorldBlacklist().contains(player.getWorld().getName())) {
             removeSidebar(player);
-        } else if (isSidebarEnabled(player) && !playerScoreboards.containsKey(player.getUniqueId())) {
+        } else if (!pendingJoins.containsKey(player.getUniqueId()) && isSidebarEnabled(player)
+                && !playerScoreboards.containsKey(player.getUniqueId())) {
             enableSidebar(player);
         }
     }
