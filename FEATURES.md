@@ -98,7 +98,8 @@ confirmed by reading the source directly: 5 `@CmdMapping` sites on `SideBarComma
 `SideBarPreference`, not by trusting the count alone. This document's command-row count
 matches the `@CmdMapping` annotation-site count exactly (5 against 5); its event-row count is 4
 against 3 handler methods, because `onWorldChange` implements two independently observable
-behaviours (see [Sidebar Lifecycle Events](#sidebar-lifecycle-events) below).
+behaviours (see `## Sidebar Lifecycle Events` below), with the reason stated once here and in the
+reconciliation table.
 The two further `event`-Kind rows under `## Lifecycle Hooks` are not `@EventHandler` sites and are
 not counted against that line: they are the framework-invoked `UltiSideBar#onReload()`/
 `#onUnregister()` lifecycle hooks, catalogued as `event` because the framework, not a player command
