@@ -79,7 +79,7 @@ name you want to count from the table below for `AnnotationName`.
 |---|---|
 | `command` | Count `@CmdMapping` methods. |
 | `config` | Count the six keys with `@ConfigEntry`. The layout and comment rows describe those keys. |
-| `event` | Count `@EventHandler` methods. World changes account for two rows. See [Sidebar Lifecycle Events](#sidebar-lifecycle-events) for the row and method counts. |
+| `event` | Count 1 `@EventListener` class and 4 `@EventHandler` methods. Sidebar Lifecycle Events lists 5 feature rows because world changes account for two rows. |
 | `gui` | No GUI page classes. |
 | `scheduled` | Count `@Scheduled` methods. |
 | `placeholder` | No PlaceholderAPI expansions registered. |
