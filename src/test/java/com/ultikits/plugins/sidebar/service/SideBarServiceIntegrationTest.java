@@ -18,6 +18,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerRespawnEvent.RespawnReason;
 import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.RenderType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -309,7 +310,7 @@ class SideBarServiceIntegrationTest {
 
         stays.disconnect();
         time.advanceTicks(10);
-        for (String fieldName : List.of("playerScoreboards", "contentCache", "copiedTeams", "pendingJoins", "refreshTasks")) {
+        for (String fieldName : List.of("playerScoreboards", "contentCache", "boardMirrors", "pendingJoins", "refreshTasks")) {
             var field = SideBarService.class.getDeclaredField(fieldName);
             field.setAccessible(true);
             var state = (java.util.Map<?, ?>) field.get(service);
@@ -339,6 +340,77 @@ class SideBarServiceIntegrationTest {
         assertThat(service.isSidebarEnabled(player)).isTrue();
         assertThat(player.getScoreboard()).isNotSameAs(main);
         assertThat(disabledPlayer.getScoreboard()).isSameAs(main);
+    }
+
+    @Test
+    void mirrorsMainDisplays(ServerMock server) {
+        var time = new TestTime(server);
+        var main = server.getScoreboardManager().getMainScoreboard();
+        // MockBukkit enumerates only team members in Scoreboard#getEntries.
+        var team = main.registerNewTeam("viewers");
+        team.addEntry("Viewer");
+        var health = main.registerNewObjective("health", Criteria.DUMMY, Component.text("HP"));
+        var list = main.registerNewObjective("sidebar", Criteria.DUMMY, Component.text("Points"));
+        try {
+            health.setRenderType(RenderType.HEARTS);
+            health.setDisplaySlot(DisplaySlot.BELOW_NAME);
+            list.setDisplaySlot(DisplaySlot.PLAYER_LIST);
+            health.getScore("Viewer").setScore(18);
+            list.getScore("Viewer").setScore(0);
+            var player = server.addPlayer("Viewer");
+            service.enableSidebar(player);
+            var board = player.getScoreboard();
+            var below = board.getObjective(DisplaySlot.BELOW_NAME);
+            var tab = board.getObjective(DisplaySlot.PLAYER_LIST);
+            assertThat(below).isNotNull();
+            assertThat(below.getRenderType()).isEqualTo(health.getRenderType());
+            assertThat(below.getScore("Viewer").getScore()).isEqualTo(18);
+            assertThat(tab).isNotNull().isNotSameAs(board.getObjective(DisplaySlot.SIDEBAR));
+            assertThat(tab.getScore("Viewer").isScoreSet()).isTrue();
+
+            health.getScore("Viewer").setScore(12);
+            list.getScore("Viewer").resetScore();
+            list.displayName(Component.text("Wins"));
+            time.advanceTicks(5);
+            assertThat(board.getObjective(DisplaySlot.BELOW_NAME)).isSameAs(below);
+            assertThat(below.getScore("Viewer").getScore()).isEqualTo(12);
+            assertThat(tab.getScore("Viewer").isScoreSet()).isFalse();
+            assertThat(tab.displayName()).isEqualTo(Component.text("Wins"));
+
+            main.clearSlot(DisplaySlot.PLAYER_LIST);
+            time.advanceTicks(5);
+            assertThat(board.getObjective(DisplaySlot.PLAYER_LIST)).isNull();
+            assertThat(board.getObjective(DisplaySlot.SIDEBAR).getName()).isEqualTo("sidebar");
+            assertThat(main.getObjective(DisplaySlot.BELOW_NAME)).isSameAs(health);
+        } finally {
+            health.unregister();
+            team.unregister();
+            list.unregister();
+        }
+    }
+
+    @Test
+    void updatesOnlyChangedScores() {
+        var main = FakeObjectives.board();
+        var target = FakeObjectives.board();
+        var mirror = new MainBoardMirror();
+        var points = main.register("points", "Points");
+        points.setDisplaySlot(DisplaySlot.PLAYER_LIST);
+        main.put(points, "First", 10);
+        main.put(points, "Second", 20);
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        var copy = target.slots.get(DisplaySlot.PLAYER_LIST);
+        assertThat(target.scoreWrites).isEqualTo(2);
+
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        assertThat(target.scoreWrites).isEqualTo(2);
+        points.getScore("First").resetScore();
+        main.put(points, "Second", 21);
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        assertThat(target.scoreWrites).isEqualTo(3);
+        assertThat(target.scoreOf(copy, "First")).isNull();
+        assertThat(target.scoreOf(copy, "Second")).isEqualTo(21);
+        assertThat(target.boardWideResets).isZero();
     }
 
     @Test

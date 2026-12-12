@@ -187,7 +187,7 @@ on startup and maintains generated comments. `lines: []` still warns and uses bu
 
 ### 侧边栏计分板的归属 / Who owns the sidebar's scoreboard
 
-The sidebar is drawn on a private scoreboard this module assigns to each player who has it on. That scoreboard belongs to this module alone: another plugin must not write onto it (register its own objective named `sidebar`, or put a player into its own team on it). Such writes are not supported and may be overwritten. The module copies the main scoreboard's teams onto it, so name prefixes stay visible. If another plugin's private scoreboard is already on screen, this sidebar waits until the player is back on the main scoreboard.
+The sidebar is drawn on a private scoreboard this module assigns to each player who has it on. That scoreboard belongs to this module alone: another plugin must not write onto it (register its own objective named `sidebar`, or put a player into its own team on it). Such writes are not supported and may be overwritten. The module copies the main scoreboard's teams, below-name scores and player-list scores onto it. Name prefixes and health stay visible, and changes appear on the next sidebar refresh. If another plugin's private scoreboard is already on screen, this sidebar waits until the player is back on the main scoreboard.
 
 **This module replaces a sidebar set with vanilla commands.** A sidebar shown on the server's main scoreboard (`/scoreboard objectives setdisplay sidebar …`, or a plugin that draws on the main scoreboard) counts as a free slot, and this sidebar takes it for every player who has the sidebar on, as every earlier version did.
 
