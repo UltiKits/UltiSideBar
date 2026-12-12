@@ -697,12 +697,14 @@ public class SideBarService {
      * Handle world change.
      */
     public void onWorldChange(Player player) {
-        // A teleport inside an earlier join listener can arrive before onPlayerJoin starts refresh.
-        if (!refreshTasks.containsKey(player.getUniqueId())) {
+        boolean blacklisted = config.getWorldBlacklist().contains(player.getWorld().getName());
+        if (refreshTasks.containsKey(player.getUniqueId())) {
+            restartRefresh(player);
+        } else if (!blacklisted) {
+            // Before our join listener runs, only an explicitly shown sidebar may need hiding.
             return;
         }
-        restartRefresh(player);
-        if (config.getWorldBlacklist().contains(player.getWorld().getName())) {
+        if (blacklisted) {
             removeSidebar(player);
         } else if (isSidebarEnabled(player) && !playerScoreboards.containsKey(player.getUniqueId())) {
             enableSidebar(player);

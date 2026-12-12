@@ -17,6 +17,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent.RespawnReason;
@@ -69,6 +70,7 @@ class SideBarServiceIntegrationTest {
         server.getPluginManager().registerEvents(new Listener() {
             @EventHandler(priority = EventPriority.LOWEST)
             public void teleportOnJoin(PlayerJoinEvent event) {
+                HandlerList.unregisterAll(this);
                 event.getPlayer().teleport(new Location(lobby, 0, 64, 0));
             }
         }, MockBukkit.createMockPlugin());
@@ -80,6 +82,30 @@ class SideBarServiceIntegrationTest {
         assertThat(player.getScoreboard()).as("tick nine").isSameAs(main);
         time.advanceTicks(1);
         assertThat(player.getScoreboard().getObjective(DisplaySlot.SIDEBAR)).isNotNull();
+    }
+
+    @Test
+    void earlyJoinTeleportHidesExplicitSidebarInBlacklistedWorld(ServerMock server) {
+        var time = new TestTime(server);
+        server.addSimpleWorld("home");
+        var blocked = server.addSimpleWorld("world_event");
+        var main = server.getScoreboardManager().getMainScoreboard();
+        server.getPluginManager().registerEvents(new Listener() {
+            @EventHandler(priority = EventPriority.LOWEST)
+            public void teleportOnJoin(PlayerJoinEvent event) {
+                HandlerList.unregisterAll(this);
+                var player = event.getPlayer();
+                service.enableSidebar(player);
+                assertThat(player.getScoreboard().getObjective(DisplaySlot.SIDEBAR)).isNotNull();
+                player.teleport(new Location(blocked, 0, 64, 0));
+            }
+        }, MockBukkit.createMockPlugin());
+
+        var player = server.addPlayer("BlockedJoin");
+        assertThat(player.getWorld()).isSameAs(blocked);
+        assertThat(player.getScoreboard()).as("after teleport").isSameAs(main);
+        time.advanceTicks(10);
+        assertThat(player.getScoreboard()).as("tick ten").isSameAs(main);
     }
 
     @Test
