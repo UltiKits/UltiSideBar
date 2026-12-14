@@ -36,33 +36,25 @@ public class SideBarCommand extends BaseCommandExecutor {
     @CmdMapping(format = "toggle")
     @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
     public void toggle(@CmdSender Player player) {
-        boolean enabled = sideBarService.toggleSidebar(player);
-        if (enabled) {
-            sendOnReply(player);
-        } else {
-            messages.send(player, messages.key("sidebar.toggle.off"));
-        }
+        reply(player, sideBarService.toggleSidebarWithResult(player));
     }
-    
+
     @CmdMapping(format = "on")
     @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
     public void on(@CmdSender Player player) {
-        sideBarService.enableSidebar(player);
-        sendOnReply(player);
+        reply(player, sideBarService.enableSidebarWithResult(player));
     }
 
-    /**
-     * Confirms that the sidebar is on, or says that it is on but another scoreboard keeps the slot
-     * for now (UltiKits/UltiSideBar#26).
-     */
-    private void sendOnReply(Player player) {
-        if (sideBarService.isSlotTakenByAnother(player)) {
-            messages.send(player, messages.key("sidebar.toggle.on_occupied"));
-        } else {
-            messages.send(player, messages.key("sidebar.toggle.on"));
-        }
+    private void reply(Player player, SideBarService.SidebarResult result) {
+        messages.send(player, switch (result) {
+            case SHOWN -> messages.key("sidebar.toggle.on");
+            case OCCUPIED -> messages.key("sidebar.toggle.on_occupied");
+            case HIDDEN_IN_WORLD -> messages.key("sidebar.toggle.hidden_world");
+            case SERVER_DISABLED -> messages.key("sidebar.toggle.server_disabled");
+            case OFF -> messages.key("sidebar.toggle.off");
+        });
     }
-    
+
     @CmdMapping(format = "off")
     @CmdTarget(CmdTarget.CmdTargetType.PLAYER)
     public void off(@CmdSender Player player) {

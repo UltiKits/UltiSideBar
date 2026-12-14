@@ -146,7 +146,7 @@ on startup and maintains generated comments. `lines: []` still warns and uses bu
 | `/sidebar toggle` | 切换侧边栏开关 | `ultisidebar.toggle` |
 | `/sidebar on` | 开启侧边栏 | `ultisidebar.toggle` |
 | `/sidebar off` | 关闭侧边栏 | `ultisidebar.toggle` |
-| `/sidebar reload` | 重载配置文件 | `ultisidebar.admin` |
+| `/sidebar reload` | 重载配置文件 | `ultisidebar.toggle` + `ultisidebar.admin` |
 
 **命令别名:** `/sb`
 
@@ -154,8 +154,10 @@ on startup and maintains generated comments. `lines: []` still warns and uses bu
 
 | 权限节点 | 描述 | 默认 |
 |----------|------|------|
-| `ultisidebar.toggle` | 允许玩家切换自己的侧边栏 | 所有玩家 |
+| `ultisidebar.toggle` | 允许玩家切换自己的侧边栏 | OP |
 | `ultisidebar.admin` | 允许重载插件配置 | OP |
+
+自动显示侧边栏由配置和玩家偏好决定，不检查命令权限。非 OP 玩家需要单独授予 `ultisidebar.toggle` 才能使用开关命令。例如，使用 LuckPerms 时可在控制台运行 `lp group default permission set ultisidebar.toggle true`，让默认组玩家自行开关侧边栏。重载还需要 `ultisidebar.admin`，请仅授予管理员。
 
 ## 📁 数据存储
 
