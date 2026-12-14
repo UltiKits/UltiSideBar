@@ -2,14 +2,19 @@ package com.ultikits.plugins.sidebar.commands;
 
 import com.ultikits.plugins.sidebar.UltiSideBar;
 import com.ultikits.plugins.sidebar.config.SideBarConfig;
+import com.ultikits.plugins.sidebar.service.SideBarService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Messages;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.scoreboard.DisplaySlot;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.command.CommandSourceStackMock;
 import org.mockbukkit.mockbukkit.command.brigadier.PaperCommandsMock;
@@ -27,6 +32,31 @@ class SideBarCommandTest {
     private Messages messages;
     @Autowired
     private SideBarConfig config;
+    @Autowired
+    private SideBarService service;
+
+    @AfterEach
+    void restoreDefaultEnabled() {
+        config.setDefaultEnabled(false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"off", "toggle"})
+    void disableDuringJoinDelaySurvivesTickTen(String verb, ServerMock server) {
+        config.setDefaultEnabled(true);
+        var time = new TestTime(server);
+        var player = player(server, "EarlyDisable", Locale.US, false);
+        var main = Objects.requireNonNull(server.getScoreboardManager()).getMainScoreboard();
+
+        time.advanceTicks(9);
+        assertThat(server.dispatchCommand(player, "sidebar " + verb)).isTrue();
+        assertReply(player, "sidebar.toggle.off");
+        assertThat(service.isSidebarEnabled(player)).isFalse();
+
+        time.advanceTicks(1);
+        assertThat(service.isSidebarEnabled(player)).as("stored preference at tick 10").isFalse();
+        assertThat(player.getScoreboard()).isSameAs(main);
+    }
 
     @Test
     void reportsServerDisablement(ServerMock server) {

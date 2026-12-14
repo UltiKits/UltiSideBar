@@ -12,19 +12,30 @@ import com.ultikits.ultitools.scheduling.TaskState;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.time.TestTime;
+import io.papermc.paper.scoreboard.numbers.NumberFormat;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent.RespawnReason;
 import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.RenderType;
+import org.bukkit.scoreboard.ScoreboardManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockito.Mockito;
 
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -183,6 +194,54 @@ class SideBarServiceIntegrationTest {
         config.setTitle("&6Test Server");
         config.setLines(List.of("First", "Second"));
         service.reload();
+    }
+
+    @Test
+    void teleportBeforeJoinHandlerWaitsForJoinDelay(ServerMock server) {
+        config.setDefaultEnabled(true);
+        var time = new TestTime(server);
+        server.addSimpleWorld("home");
+        var lobby = server.addSimpleWorld("lobby");
+        var main = server.getScoreboardManager().getMainScoreboard();
+        server.getPluginManager().registerEvents(new Listener() {
+            @EventHandler(priority = EventPriority.LOWEST)
+            public void teleportOnJoin(PlayerJoinEvent event) {
+                HandlerList.unregisterAll(this);
+                event.getPlayer().teleport(new Location(lobby, 0, 64, 0));
+            }
+        }, MockBukkit.createMockPlugin());
+
+        var player = server.addPlayer("EarlyTeleport");
+        assertThat(player.getWorld()).isSameAs(lobby);
+        assertThat(player.getScoreboard()).as("during join").isSameAs(main);
+        time.advanceTicks(9);
+        assertThat(player.getScoreboard()).as("tick nine").isSameAs(main);
+        time.advanceTicks(1);
+        assertThat(player.getScoreboard().getObjective(DisplaySlot.SIDEBAR)).isNotNull();
+    }
+
+    @Test
+    void earlyJoinTeleportHidesExplicitSidebarInBlacklistedWorld(ServerMock server) {
+        var time = new TestTime(server);
+        server.addSimpleWorld("home");
+        var blocked = server.addSimpleWorld("world_event");
+        var main = server.getScoreboardManager().getMainScoreboard();
+        server.getPluginManager().registerEvents(new Listener() {
+            @EventHandler(priority = EventPriority.LOWEST)
+            public void teleportOnJoin(PlayerJoinEvent event) {
+                HandlerList.unregisterAll(this);
+                var player = event.getPlayer();
+                service.enableSidebar(player);
+                assertThat(player.getScoreboard().getObjective(DisplaySlot.SIDEBAR)).isNotNull();
+                player.teleport(new Location(blocked, 0, 64, 0));
+            }
+        }, MockBukkit.createMockPlugin());
+
+        var player = server.addPlayer("BlockedJoin");
+        assertThat(player.getWorld()).isSameAs(blocked);
+        assertThat(player.getScoreboard()).as("after teleport").isSameAs(main);
+        time.advanceTicks(10);
+        assertThat(player.getScoreboard()).as("tick ten").isSameAs(main);
     }
 
     @Test
@@ -422,6 +481,28 @@ class SideBarServiceIntegrationTest {
     }
 
     @Test
+    void refreshCannotBypassTheJoinDelay(ServerMock server) {
+        var time = new TestTime(server);
+        config.setDefaultEnabled(true);
+        service.reload();
+        var main = server.getScoreboardManager().getMainScoreboard();
+        var player = server.addPlayer("SameTick");
+
+        // The five-tick refresh runs on ticks 1, 6 and 11.
+        for (int tick = 1; tick < 10; tick++) {
+            time.advanceTicks(1);
+            assertThat(player.getScoreboard()).as("board at tick %d", tick).isSameAs(main);
+        }
+        time.advanceTicks(1);
+        var sidebar = player.getScoreboard().getObjective(DisplaySlot.SIDEBAR);
+        assertThat(sidebar).isNotNull();
+
+        config.setLines(List.of("After join"));
+        time.advanceTicks(1);
+        assertThat(sidebar.getScore("After join").getScore()).isOne();
+    }
+
+    @Test
     void delayedJoinWaitsTenTicksAndQuitCancelsPendingWork(ServerMock server) throws Exception {
         var time = new TestTime(server);
         config.setUpdateInterval(20);
@@ -442,13 +523,97 @@ class SideBarServiceIntegrationTest {
 
         stays.disconnect();
         time.advanceTicks(10);
-        for (String fieldName : List.of("playerScoreboards", "contentCache", "copiedTeams", "pendingJoins", "refreshTasks")) {
+        for (String fieldName : List.of("playerScoreboards", "contentCache", "boardMirrors", "pendingJoins", "refreshTasks")) {
             var field = SideBarService.class.getDeclaredField(fieldName);
             field.setAccessible(true);
             var state = (java.util.Map<?, ?>) field.get(service);
             assertThat(state.containsKey(leaves.getUniqueId()) || state.containsKey(stays.getUniqueId()))
                     .as("quit clears %s", fieldName).isFalse();
         }
+    }
+
+    @Test
+    void refreshSurvivesReloadAndDisableDuringJoin(ServerMock server) {
+        var time = new TestTime(server);
+        config.setDefaultEnabled(true);
+        var player = server.addPlayer("ReloadThenOff");
+        time.advanceTicks(1);
+        service.reload();
+        service.disableSidebar(player);
+        time.advanceTicks(9);
+        assertThat(player.getScoreboard()).isSameAs(server.getScoreboardManager().getMainScoreboard());
+
+        service.enableSidebar(player);
+        config.setLines(List.of("Updated"));
+        time.advanceTicks(5);
+        var sidebar = player.getScoreboard().getObjective(DisplaySlot.SIDEBAR);
+        assertThat(sidebar.getScore("Updated").getScore()).isOne();
+    }
+
+    @Test
+    void delayedJoinUsesTheReloadedDefault(ServerMock server) throws Exception {
+        var time = new TestTime(server);
+        var file = Path.of(module.getResourceFolderPath(), "config/sidebar.yml").toFile();
+        var yaml = YamlConfiguration.loadConfiguration(file);
+        yaml.set("update-interval", 20);
+        yaml.set("default-enabled", true);
+        yaml.save(file);
+        module.reloadSelf();
+        assertThat(config.isDefaultEnabled()).isTrue();
+        time.advanceTicks(1);
+        var player = server.addPlayer("DefaultChange");
+        time.advanceTicks(1);
+
+        yaml.set("default-enabled", false);
+        yaml.save(file);
+        module.reloadSelf();
+        assertThat(config.isDefaultEnabled()).isFalse();
+
+        time.advanceTicks(9);
+        assertThat(player.getScoreboard()).isSameAs(server.getScoreboardManager().getMainScoreboard());
+        assertThat(module.getDataOperator(SideBarPreference.class).query().where("player_uuid")
+                .eq(player.getUniqueId().toString()).list()).isEmpty();
+    }
+
+    private enum JoinEvent {
+        WORLD_CHANGE, CONFIG_CHANGE, SERVICE_RELOAD
+    }
+
+    @ParameterizedTest
+    @EnumSource(JoinEvent.class)
+    void automaticDisplayWaitsForTheOriginalJoinTask(JoinEvent event, ServerMock server) throws Exception {
+        var time = new TestTime(server);
+        config.setUpdateInterval(20);
+        config.setDefaultEnabled(true);
+        service.reload();
+        time.advanceTicks(1); // Join just after the first periodic refresh slot.
+        var main = server.getScoreboardManager().getMainScoreboard();
+        var player = server.addPlayer("LobbyJoin");
+        time.advanceTicks(1);
+        assertThat(player.getScoreboard()).isSameAs(main);
+
+        switch (event) {
+            case WORLD_CHANGE -> assertThat(player.teleport(
+                    new Location(server.addSimpleWorld("lobby"), 0, 64, 0))).isTrue();
+            case CONFIG_CHANGE -> {
+                var file = Path.of(module.getResourceFolderPath(), "config/sidebar.yml").toFile();
+                var yaml = YamlConfiguration.loadConfiguration(file);
+                yaml.set("default-enabled", true);
+                yaml.set("title", "Lobby");
+                yaml.save(file);
+                config.reload();
+            }
+            case SERVICE_RELOAD -> service.reload();
+        }
+        assertThat(player.getScoreboard()).as("after %s on tick one", event).isSameAs(main);
+        time.advanceTicks(8);
+        assertThat(player.getScoreboard()).as("tick nine").isSameAs(main);
+        time.advanceTicks(1);
+        var sidebar = player.getScoreboard().getObjective(DisplaySlot.SIDEBAR);
+        assertThat(sidebar).isNotNull();
+        config.setLines(List.of("After join"));
+        time.advanceTicks(12);
+        assertThat(sidebar.getScore("After join").getScore()).isOne();
     }
 
     @Test
@@ -472,6 +637,119 @@ class SideBarServiceIntegrationTest {
         assertThat(service.isSidebarEnabled(player)).isTrue();
         assertThat(player.getScoreboard()).isNotSameAs(main);
         assertThat(disabledPlayer.getScoreboard()).isSameAs(main);
+    }
+
+    @Test
+    void mirrorsMainDisplays(ServerMock server) {
+        var time = new TestTime(server);
+        // MockBukkit does not implement Paper's objective or score number formats.
+        var source = FakeObjectives.board();
+        var main = source.scoreboard;
+        var manager = Mockito.mock(ScoreboardManager.class);
+        var target = FakeObjectives.board().scoreboard;
+        Mockito.when(manager.getMainScoreboard()).thenReturn(main);
+        Mockito.when(manager.getNewScoreboard()).thenReturn(target);
+        var player = server.addPlayer("Viewer");
+        player.setScoreboard(main);
+        try (var bukkit = Mockito.mockStatic(Bukkit.class, Mockito.CALLS_REAL_METHODS)) {
+            bukkit.when(Bukkit::getScoreboardManager).thenReturn(manager);
+            var health = main.registerNewObjective("health", Criteria.DUMMY, Component.text("HP"));
+            var list = main.registerNewObjective("sidebar", Criteria.DUMMY, Component.text("Points"));
+            health.setRenderType(RenderType.HEARTS);
+            health.setDisplaySlot(DisplaySlot.BELOW_NAME);
+            list.setDisplaySlot(DisplaySlot.PLAYER_LIST);
+            health.getScore("Viewer").setScore(18);
+            list.getScore("Viewer").setScore(0);
+            service.enableSidebar(player);
+            var board = player.getScoreboard();
+            var below = board.getObjective(DisplaySlot.BELOW_NAME);
+            var tab = board.getObjective(DisplaySlot.PLAYER_LIST);
+            assertThat(below).isNotNull();
+            assertThat(below.getRenderType()).isEqualTo(health.getRenderType());
+            assertThat(below.getScore("Viewer").getScore()).isEqualTo(18);
+            assertThat(tab).isNotNull().isNotSameAs(board.getObjective(DisplaySlot.SIDEBAR));
+            assertThat(tab.getScore("Viewer").isScoreSet()).isTrue();
+
+            health.getScore("Viewer").setScore(12);
+            list.getScore("Viewer").resetScore();
+            list.displayName(Component.text("Wins"));
+            time.advanceTicks(5);
+            assertThat(board.getObjective(DisplaySlot.BELOW_NAME)).isSameAs(below);
+            assertThat(below.getScore("Viewer").getScore()).isEqualTo(12);
+            assertThat(tab.getScore("Viewer").isScoreSet()).isFalse();
+            assertThat(tab.displayName()).isEqualTo(Component.text("Wins"));
+
+            source.clearSlot(DisplaySlot.PLAYER_LIST);
+            time.advanceTicks(5);
+            assertThat(board.getObjective(DisplaySlot.PLAYER_LIST)).isNull();
+            assertThat(board.getObjective(DisplaySlot.SIDEBAR).getName()).isEqualTo("sidebar");
+            assertThat(main.getObjective(DisplaySlot.BELOW_NAME)).isSameAs(health);
+            assertThat(board.getObjective(DisplaySlot.BELOW_NAME)).isSameAs(below);
+            assertThat(below.getScore("Viewer").getScore()).isEqualTo(12);
+
+            source.clearSlot(DisplaySlot.BELOW_NAME);
+            time.advanceTicks(5);
+            assertThat(board.getObjective(DisplaySlot.BELOW_NAME)).isNull();
+            assertThat(board.getObjective(DisplaySlot.SIDEBAR).getName()).isEqualTo("sidebar");
+        }
+    }
+
+    @Test
+    void mirrorsNumberFormats() {
+        var main = FakeObjectives.board();
+        var target = FakeObjectives.board();
+        var mirror = new MainBoardMirror();
+        var points = main.register("points", "Points");
+        points.setDisplaySlot(DisplaySlot.PLAYER_LIST);
+        var fixed = NumberFormat.fixed(Component.text("VIP"));
+        points.numberFormat(fixed);
+        var score = points.getScore("Viewer");
+        score.setScore(7);
+        score.numberFormat(NumberFormat.blank());
+
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        var copy = target.slots.get(DisplaySlot.PLAYER_LIST);
+        assertThat(copy.numberFormat()).isEqualTo(fixed);
+        assertThat(copy.getScore("Viewer").numberFormat()).isEqualTo(NumberFormat.blank());
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        assertThat(target.formatWrites).isEqualTo(2);
+
+        points.numberFormat(NumberFormat.blank());
+        score.numberFormat(fixed);
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        assertThat(copy.numberFormat()).isEqualTo(NumberFormat.blank());
+        assertThat(copy.getScore("Viewer").numberFormat()).isEqualTo(fixed);
+
+        points.numberFormat(null);
+        score.numberFormat(null);
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        assertThat(copy.numberFormat()).isNull();
+        assertThat(copy.getScore("Viewer").numberFormat()).isNull();
+        assertThat(target.scoreWrites).isOne();
+    }
+
+    @Test
+    void updatesOnlyChangedScores() {
+        var main = FakeObjectives.board();
+        var target = FakeObjectives.board();
+        var mirror = new MainBoardMirror();
+        var points = main.register("points", "Points");
+        points.setDisplaySlot(DisplaySlot.PLAYER_LIST);
+        main.put(points, "First", 10);
+        main.put(points, "Second", 20);
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        var copy = target.slots.get(DisplaySlot.PLAYER_LIST);
+        assertThat(target.scoreWrites).isEqualTo(2);
+
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        assertThat(target.scoreWrites).isEqualTo(2);
+        points.getScore("First").resetScore();
+        main.put(points, "Second", 21);
+        mirror.mirror(main.scoreboard, target.scoreboard);
+        assertThat(target.scoreWrites).isEqualTo(3);
+        assertThat(target.scoreOf(copy, "First")).isNull();
+        assertThat(target.scoreOf(copy, "Second")).isEqualTo(21);
+        assertThat(target.boardWideResets).isZero();
     }
 
     @Test
