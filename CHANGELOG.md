@@ -14,14 +14,47 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `config/sidebar.yml` and stored sidebar preferences are unchanged.
 - 最低框架版本提高到 UltiTools-API 7.8.0（`api-version` 从 `710` 改为 `780`）。更早的框架会拒绝加载本模块，
   请先升级 UltiTools，再替换本模块的 JAR。命令、权限、`config/sidebar.yml` 和已保存的侧边栏偏好均不变。
+- Showing the sidebar automatically no longer saves it as the player's own choice. Players who never used
+  `/sidebar on`, `off` or `toggle` now follow `default-enabled`, also when you change it later. 3.0.0 saved "on" for
+  every player it showed the sidebar to. Those saved rows cannot be told apart from real choices and are kept, so
+  these players still see the sidebar after you set `default-enabled: false`, until they turn it off.
+- 自动显示侧边栏不再保存为玩家自己的选择。从未使用过 `/sidebar on`、`off` 或 `toggle` 的玩家现在跟随
+  `default-enabled`，以后修改该项也会生效。3.0.0 会给每个自动显示过侧边栏的玩家保存「开启」。这些旧记录无法与玩家自己的
+  选择区分，因此会保留；把 `default-enabled` 设为 `false` 后，这些玩家仍会看到侧边栏，直到自己关闭。
+- Each player's preference is read once per session instead of at every refresh. If you edit the preferences directly
+  in the database, the player has to rejoin, or run `/sidebar reload`, before the edit takes effect.
+- 每名玩家的偏好现在每次进服只读取一次，不再每次刷新都读取。如果您直接修改数据库中的偏好，需要玩家重新进服或执行
+  `/sidebar reload` 才会生效。
+- With SQLite storage, UltiTools-API 7.8.0 no longer syncs every commit to disk by default. A power loss or operating
+  system crash can lose the last few sidebar choices; a server process crash does not. To sync every commit, set
+  `sqlite.synchronous` to `FULL` in UltiTools' `config.yml` and restart.
+- 使用 SQLite 存储时，UltiTools-API 7.8.0 默认不再对每次提交都强制落盘。断电或操作系统崩溃可能丢失最后几次侧边栏选择，
+  仅服务器进程崩溃则不会。如需每次提交都落盘，请在 UltiTools 的 `config.yml` 中将 `sqlite.synchronous` 设为 `FULL` 并重启。
 
 ### Fixed
 
-- A player who logs out on the death screen and joins again now gets the sidebar after respawning. Before, it stayed
-  away until the player rejoined or ran `/sidebar off` and `/sidebar on`. A preference read that failed and was due to
-  be retried while the player was dead is now also tried again on respawn (UltiKits/UltiSideBar#82).
-- 玩家在死亡界面退出再进服，复活后现在会显示侧边栏；此前要重新进服，或先后执行 `/sidebar off` 和 `/sidebar on`
-  才会出现。读取偏好失败、而重试时间恰好落在玩家死亡期间的，现在也会在复活时重新读取（UltiKits/UltiSideBar#82）。
+- Scores the server shows below names and in the player list, such as health, stay visible while the sidebar is on.
+  3.0.0 hid them from every player who had the sidebar on.
+- 开启侧边栏时，服务端显示在名字下方和玩家列表中的分数（例如生命值）现在仍然可见。3.0.0 会对开启侧边栏的玩家隐藏它们。
+- `/sidebar on` and `/sidebar toggle` now say so when sidebars are disabled server-wide or hidden in the current world.
+  3.0.0 said that the sidebar was enabled. The texts can be customized as `sidebar.toggle.server_disabled`
+  and `sidebar.toggle.hidden_world`.
+- 全服禁用侧边栏，或当前世界隐藏侧边栏时，`/sidebar on` 和 `/sidebar toggle` 现在会如实告知。3.0.0 会回复已开启。
+  文案可通过 `sidebar.toggle.server_disabled` 和 `sidebar.toggle.hidden_world` 自定义。
+- The sidebar now always waits half a second after a player joins, so another plugin can show its own scoreboard
+  first. In 3.0.0 a refresh, a world change or a reload could show it sooner.
+- 玩家进服后，侧边栏现在总会等待半秒，让其他插件先显示自己的计分板。在 3.0.0 中，定时刷新、切换世界或重载可能让它提前显示。
+- `/sidebar off` within half a second of joining now stays off. 3.0.0 confirmed it, then turned the sidebar on again.
+- 进服后半秒内执行 `/sidebar off` 现在会保持关闭。3.0.0 会先提示已关闭，随后又重新开启。
+- If a player's preference cannot be read, the console logs a warning and the read is tried again after 5 seconds, then
+  at growing intervals of up to 60 seconds. The player has no sidebar until it succeeds.
+- 无法读取玩家偏好时，控制台会记录警告，并在 5 秒后重试，之后逐渐延长间隔，最长 60 秒。读取成功前该玩家没有侧边栏。
+
+### Documentation
+
+- The README now says that `ultisidebar.toggle` is granted to operators by default, so other players need it
+  explicitly to use `/sidebar`. The permission itself has not changed.
+- README 现在写明 `ultisidebar.toggle` 默认只给 OP，其他玩家需要单独授予才能使用 `/sidebar`。权限本身没有变化。
 
 ## [3.0.0] - 2026-12-07
 
