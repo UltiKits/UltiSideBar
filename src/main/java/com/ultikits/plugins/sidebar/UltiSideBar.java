@@ -30,7 +30,7 @@ public class UltiSideBar extends UltiToolsPlugin {
 
     @Override
     public boolean registerSelf() {
-        SideBarService sideBarService = getContext().getBean(SideBarService.class);
+        SideBarService sideBarService = getBeanRegistry().getBean(SideBarService.class);
         if (sideBarService != null) {
             sideBarService.init();
             sideBarService.scheduleOtherSidebarNotice();
@@ -42,7 +42,7 @@ public class UltiSideBar extends UltiToolsPlugin {
 
     @Override
     protected void onUnregister() {
-        SideBarService sideBarService = getContext().getBean(SideBarService.class);
+        SideBarService sideBarService = getBeanRegistry().getBean(SideBarService.class);
         if (sideBarService != null) {
             sideBarService.shutdown();
         }
@@ -56,7 +56,7 @@ public class UltiSideBar extends UltiToolsPlugin {
      */
     @Override
     protected void onReload() {
-        SideBarService sideBarService = getContext().getBean(SideBarService.class);
+        SideBarService sideBarService = getBeanRegistry().getBean(SideBarService.class);
         if (sideBarService != null) {
             sideBarService.reload();
         }

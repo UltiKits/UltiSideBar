@@ -58,7 +58,7 @@ public final class SidebarPaperProbe extends JavaPlugin {
                     .filter(candidate -> candidate.getPluginName().equals("UltiSideBar")).findFirst().orElseThrow();
             Class<?> serviceType = module.getClass().getClassLoader()
                     .loadClass("com.ultikits.plugins.sidebar.service.SideBarService");
-            Object service = module.getContext().getBean(serviceType);
+            Object service = module.getBeanRegistry().getBean(serviceType);
             serviceType.getMethod("enableSidebar", Player.class).invoke(service, viewer);
             var objective = Objects.requireNonNull(scoreboard.get().getObjective(DisplaySlot.SIDEBAR));
             if (args.length > 0 && args[0].equals("factory")) {

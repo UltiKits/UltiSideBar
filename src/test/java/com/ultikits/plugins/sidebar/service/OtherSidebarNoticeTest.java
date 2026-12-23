@@ -80,7 +80,7 @@ class OtherSidebarNoticeTest {
     private static void assertStartupNotice(ServerMock server, boolean shouldLog) {
         var module = UltiToolsPlugin.getPluginManager().getPluginList().stream()
                 .filter(UltiSideBar.class::isInstance).findFirst().orElseThrow();
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         String notice = PlainTextComponentSerializer.plainText().serialize(
                 messages.render(messages.key("sidebar.log.other_sidebar"), Audience.empty()));
         String expectedLog = "[UltiSideBar] " + notice;

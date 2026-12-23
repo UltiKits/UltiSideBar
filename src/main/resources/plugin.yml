@@ -4,7 +4,7 @@ main: com.ultikits.plugins.sidebar.UltiSideBar
 authors:
   - wisdommen
   - UltiKits Team
-api-version: 710
+api-version: 780
 source-language: zh
 identify-string: ultisidebar
 softdepend: [PlaceholderAPI]

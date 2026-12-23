@@ -1,7 +1,7 @@
 # Migrate UltiSideBar 2.x translations to 3.x
 
 Before replacing your JAR, back up your existing `config/sidebar.yml` and any customised `lang/` files.
-Install UltiTools-API 7.1.0 or later on Paper 26.3 with Java 25, then restart to load the JAR.
+Install UltiTools-API 7.8.0 or later on Paper 26.3 with Java 25, then restart to load the JAR.
 UltiSideBar does not store item stacks, but other modules may write 7.x item data that 6.x cannot read.
 
 Copy your custom translations to `plugins/UltiTools/pluginConfig/UltiSideBar/messages/<locale>.yml`
