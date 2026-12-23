@@ -11,6 +11,7 @@ import com.ultikits.ultitools.interfaces.ConfigChangeListener;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.scheduling.Scheduler;
 import com.ultikits.ultitools.scheduling.TaskHandle;
+import com.ultikits.ultitools.scheduling.TaskState;
 import com.ultikits.ultitools.scheduling.Ticks;
 import com.ultikits.ultitools.text.Messages;
 
@@ -717,8 +718,20 @@ public class SideBarService {
         return PlainTextComponentSerializer.plainText().serialize(messages.render(messages.key(key), Audience.empty()));
     }
 
+    /**
+     * Handle player respawn.
+     */
     public void onPlayerRespawn(Player player) {
         restartRefresh(player);
+        // A one-shot task that came due while the player lay dead ends RETIRED without running its body,
+        // which is what removes the entry. Do the work it missed (UltiKits/UltiSideBar#82).
+        TaskHandle pending = pendingJoins.get(player.getUniqueId());
+        if (pending != null && pending.state() == TaskState.RETIRED) {
+            pendingJoins.remove(player.getUniqueId());
+            if (isSidebarEnabled(player)) {
+                showSidebar(player);
+            }
+        }
     }
     
     /**
