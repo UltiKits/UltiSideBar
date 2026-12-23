@@ -33,8 +33,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.mockito.Mockito;
 
 import java.nio.file.Path;
@@ -325,8 +327,132 @@ class SideBarServiceIntegrationTest {
         }
     }
 
+    @Test
+    void respawnShowsTheSidebarWhenTheJoinDelayExpiredOnTheDeathScreen(ServerMock server) throws Exception {
+        var time = new TestTime(server);
+        config.setDefaultEnabled(true);
+        var main = server.getScoreboardManager().getMainScoreboard();
+        var player = server.addPlayer("JoinedDead");
+        player.setHealth(0);
+        time.advanceTicks(20);
+        assertThat(handle("pendingJoins", player).state()).isEqualTo(TaskState.RETIRED);
+        assertThat(player.getScoreboard()).isSameAs(main);
+
+        respawn(player);
+        time.advanceTicks(5);
+        assertThat(player.getScoreboard()).isNotSameAs(main);
+        var sidebar = player.getScoreboard().getObjective(DisplaySlot.SIDEBAR);
+        assertThat(sidebar.getScore("First").isScoreSet()).isTrue();
+        config.setLines(List.of("Later"));
+        time.advanceTicks(5);
+        assertThat(sidebar.getScore("Later").isScoreSet()).isTrue();
+    }
+
+    @Test
+    void respawnInAnotherWorldShowsTheSidebarOnce(ServerMock server) throws Exception {
+        var time = new TestTime(server);
+        config.setDefaultEnabled(true);
+        var main = server.getScoreboardManager().getMainScoreboard();
+        var destination = new Location(server.addSimpleWorld("respawn_destination"), 0, 64, 0);
+        var player = server.addPlayer("RespawnedElsewhere");
+        player.setHealth(0);
+        time.advanceTicks(20);
+        assertThat(handle("pendingJoins", player).state()).isEqualTo(TaskState.RETIRED);
+
+        // Paper calls the world-change event before the post-respawn event.
+        player.respawn();
+        var beforeWorldChange = refreshHandle(player);
+        Transition.WORLD_CHANGE.fire(player, destination);
+        assertThat(refreshHandle(player)).as("the world change was handled").isNotSameAs(beforeWorldChange);
+        assertThat(player.getScoreboard()).as("after the world change").isSameAs(main);
+        Transition.RESPAWN.fire(player, destination);
+        var board = player.getScoreboard();
+        assertThat(board).as("after the respawn").isNotSameAs(main);
+
+        time.advanceTicks(10);
+        assertThat(player.getScoreboard()).as("after later refreshes").isSameAs(board);
+        assertThat(board.getObjective(DisplaySlot.SIDEBAR).getScore("First").isScoreSet()).isTrue();
+    }
+
+    @Test
+    void respawnFollowsADefaultTurnedOffOnTheDeathScreen(ServerMock server) throws Exception {
+        var time = new TestTime(server);
+        config.setDefaultEnabled(true);
+        var player = server.addPlayer("DefaultOffDead");
+        player.setHealth(0);
+        time.advanceTicks(20);
+        assertThat(handle("pendingJoins", player).state()).isEqualTo(TaskState.RETIRED);
+        config.setDefaultEnabled(false);
+
+        respawn(player);
+        time.advanceTicks(20);
+        assertThat(player.getScoreboard()).isSameAs(server.getScoreboardManager().getMainScoreboard());
+    }
+
+    @Test
+    void respawnDoesNotShortenAJoinDelayThatIsStillRunning(ServerMock server) {
+        var time = new TestTime(server);
+        config.setDefaultEnabled(true);
+        var main = server.getScoreboardManager().getMainScoreboard();
+        var player = server.addPlayer("QuickRespawn");
+        time.advanceTicks(2);
+        Transition.RESPAWN.fire(player, player.getLocation());
+        time.advanceTicks(7);
+        assertThat(player.getScoreboard()).as("tick nine").isSameAs(main);
+        time.advanceTicks(1);
+        assertThat(player.getScoreboard()).as("tick ten").isNotSameAs(main);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void respawnResumesAStorageRetryLostOnTheDeathScreen(boolean recovered, ServerMock server) throws Exception {
+        var player = server.addPlayer("RetryWhileDead");
+        service.onPlayerQuit(player);
+        config.setDefaultEnabled(true);
+        var field = SideBarService.class.getDeclaredField("dataOperator");
+        field.setAccessible(true);
+        var operator = module.getDataOperator(SideBarPreference.class);
+        var storage = mock(DataOperator.class, delegatesTo(operator));
+        doThrow(new DataAccessException("Storage unavailable")).when(storage).query();
+        field.set(service, storage);
+        var time = new TestTime(server);
+        var main = server.getScoreboardManager().getMainScoreboard();
+
+        service.onPlayerJoin(player);
+        player.setHealth(0);
+        time.advanceTicks(100);
+        verify(storage).query();
+        assertThat(handle("pendingJoins", player).state()).isEqualTo(TaskState.RETIRED);
+
+        if (recovered) {
+            doAnswer(call -> operator.query()).when(storage).query();
+        }
+        respawn(player);
+        verify(storage, times(2)).query();
+        if (!recovered) {
+            time.advanceTicks(99);
+            verify(storage, times(2)).query();
+            assertThat(player.getScoreboard()).isSameAs(main);
+            doAnswer(call -> operator.query()).when(storage).query();
+            time.advanceTicks(1);
+            verify(storage, times(3)).query();
+        }
+        time.advanceTicks(5);
+        assertThat(player.getScoreboard()).isNotSameAs(main);
+    }
+
+    /** MockBukkit revives the player but does not call Paper's post-respawn event. */
+    private static void respawn(PlayerMock player) {
+        player.respawn();
+        Transition.RESPAWN.fire(player, player.getLocation());
+    }
+
     private TaskHandle refreshHandle(Player player) throws ReflectiveOperationException {
-        var field = SideBarService.class.getDeclaredField("refreshTasks");
+        return handle("refreshTasks", player);
+    }
+
+    private TaskHandle handle(String tasks, Player player) throws ReflectiveOperationException {
+        var field = SideBarService.class.getDeclaredField(tasks);
         field.setAccessible(true);
         return (TaskHandle) ((Map<?, ?>) field.get(service)).get(player.getUniqueId());
     }

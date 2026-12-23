@@ -15,6 +15,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 最低框架版本提高到 UltiTools-API 7.8.0（`api-version` 从 `710` 改为 `780`）。更早的框架会拒绝加载本模块，
   请先升级 UltiTools，再替换本模块的 JAR。命令、权限、`config/sidebar.yml` 和已保存的侧边栏偏好均不变。
 
+### Fixed
+
+- A player who logs out on the death screen and joins again now gets the sidebar after respawning. Before, it stayed
+  away until the player rejoined or ran `/sidebar off` and `/sidebar on`. A preference read that failed and was due to
+  be retried while the player was dead is now also tried again on respawn (UltiKits/UltiSideBar#82).
+- 玩家在死亡界面退出再进服，复活后现在会显示侧边栏；此前要重新进服，或先后执行 `/sidebar off` 和 `/sidebar on`
+  才会出现。读取偏好失败、而重试时间恰好落在玩家死亡期间的，现在也会在复活时重新读取（UltiKits/UltiSideBar#82）。
+
 ## [3.0.0] - 2026-12-07
 
 ### Changed
