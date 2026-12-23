@@ -1,10 +1,10 @@
 # UltiSideBar
 
-[![UltiTools](https://img.shields.io/badge/UltiTools--API-7.1.0%2B-blue.svg)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools](https://img.shields.io/badge/UltiTools--API-7.8.0%2B-blue.svg)](https://github.com/UltiKits/UltiTools-Reborn)
 
-Requires **UltiTools-API 7.1.0 or later**. An older framework refuses to load this module (`api-version: 710`).
+Requires **UltiTools-API 7.8.0 or later**. An older framework refuses to load this module (`api-version: 780`).
 
-需要 **UltiTools-API 7.1.0 或更高版本**；更早的框架拒绝加载本模块（`api-version: 710`）。
+需要 **UltiTools-API 7.8.0 或更高版本**；更早的框架拒绝加载本模块（`api-version: 780`）。
 
 一个功能强大的 Minecraft 服务器侧边栏插件，基于 UltiTools-API 框架开发，支持 PlaceholderAPI 变量和玩家偏好持久化。
 
@@ -22,8 +22,8 @@ Requires **UltiTools-API 7.1.0 or later**. An older framework refuses to load th
 
 ### 前置依赖
 
-- **PlaceholderAPI 2.12.3 or later** (optional; required for PlaceholderAPI variables). 2.11.6 does not load on Paper 26.3.
-- **PlaceholderAPI 2.12.3 或更高版本**（可选；使用变量时需要）。2.11.6 无法在 Paper 26.3 加载。
+- **PlaceholderAPI 2.12.3 or later** (optional; required for PlaceholderAPI variables).
+- **PlaceholderAPI 2.12.3 或更高版本**（可选；使用变量时需要）。
 
 ### 安装步骤
 

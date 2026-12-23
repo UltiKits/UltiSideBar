@@ -5,6 +5,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- Requires UltiTools-API 7.8.0 or later (`api-version: 780`, previously `710`). An older framework refuses to
+  load this module, so upgrade UltiTools before replacing this module's JAR. Commands, permissions,
+  `config/sidebar.yml` and stored sidebar preferences are unchanged.
+- 最低框架版本提高到 UltiTools-API 7.8.0（`api-version` 从 `710` 改为 `780`）。更早的框架会拒绝加载本模块，
+  请先升级 UltiTools，再替换本模块的 JAR。命令、权限、`config/sidebar.yml` 和已保存的侧边栏偏好均不变。
+
 ## [3.0.0] - 2026-12-07
 
 ### Changed

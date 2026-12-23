@@ -40,7 +40,7 @@ class UltiSideBarLifecycleTest {
 
     @Test
     void registrationReloadAndUnregistrationInvokeTheServiceAndLogExactlyOnce(ServerMock server) throws Exception {
-        var calls = (SidebarCalls) module.getContext().getBean(SideBarService.class);
+        var calls = (SidebarCalls) module.getBeanRegistry().getBean(SideBarService.class);
         assertThat(calls.lifecycle).containsExactly("init", "notice");
         var logs = new ArrayList<String>();
         var logger = Objects.requireNonNull(server.getPluginManager().getPlugin("UltiTools")).getLogger();
@@ -86,7 +86,7 @@ class UltiSideBarLifecycleTest {
 
     @Test
     void listenerRoutesRealEventsForEachPlayer(ServerMock server) {
-        var calls = (SidebarCalls) module.getContext().getBean(SideBarService.class);
+        var calls = (SidebarCalls) module.getBeanRegistry().getBean(SideBarService.class);
         var first = server.addPlayer("FirstListener");
         var second = server.addPlayer("SecondListener");
         var destination = server.addSimpleWorld("dest");

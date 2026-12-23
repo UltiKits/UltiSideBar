@@ -96,7 +96,7 @@ class SideBarConfigEmptyLinesTest {
         yaml.set(List.of("lines"), "[]".equals(value) ? List.of() : null);
         Files.writeString(file, yaml.render());
 
-        var messages = module.getContext().getBean(Messages.class);
+        var messages = module.getBeanRegistry().getBean(Messages.class);
         var expected = "[UltiSideBar] " + PlainTextComponentSerializer.plainText().serialize(
                 messages.render(messages.key("sidebar.log.empty_lines"), Audience.empty()));
         var warnings = new ArrayList<String>();
