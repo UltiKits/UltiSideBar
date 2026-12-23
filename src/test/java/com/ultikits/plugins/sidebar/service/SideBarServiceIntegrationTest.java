@@ -349,6 +349,32 @@ class SideBarServiceIntegrationTest {
     }
 
     @Test
+    void respawnInAnotherWorldShowsTheSidebarOnce(ServerMock server) throws Exception {
+        var time = new TestTime(server);
+        config.setDefaultEnabled(true);
+        var main = server.getScoreboardManager().getMainScoreboard();
+        var destination = new Location(server.addSimpleWorld("respawn_destination"), 0, 64, 0);
+        var player = server.addPlayer("RespawnedElsewhere");
+        player.setHealth(0);
+        time.advanceTicks(20);
+        assertThat(handle("pendingJoins", player).state()).isEqualTo(TaskState.RETIRED);
+
+        // Paper calls the world-change event before the post-respawn event.
+        player.respawn();
+        var beforeWorldChange = refreshHandle(player);
+        Transition.WORLD_CHANGE.fire(player, destination);
+        assertThat(refreshHandle(player)).as("the world change was handled").isNotSameAs(beforeWorldChange);
+        assertThat(player.getScoreboard()).as("after the world change").isSameAs(main);
+        Transition.RESPAWN.fire(player, destination);
+        var board = player.getScoreboard();
+        assertThat(board).as("after the respawn").isNotSameAs(main);
+
+        time.advanceTicks(10);
+        assertThat(player.getScoreboard()).as("after later refreshes").isSameAs(board);
+        assertThat(board.getObjective(DisplaySlot.SIDEBAR).getScore("First").isScoreSet()).isTrue();
+    }
+
+    @Test
     void respawnFollowsADefaultTurnedOffOnTheDeathScreen(ServerMock server) throws Exception {
         var time = new TestTime(server);
         config.setDefaultEnabled(true);
