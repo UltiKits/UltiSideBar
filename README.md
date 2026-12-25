@@ -41,7 +41,7 @@ Requires **UltiTools-API 7.8.0 or later**. An older framework refuses to load th
 # 启用侧边栏
 enabled: true
 
-# 侧边栏标题：null 或留空使用本语言内置标题；填写则全服使用该标题
+# 侧边栏标题：null、'' 或冒号后留空，都使用本语言内置标题；填写则全服使用该标题
 title: null
 
 # 更新间隔（tick，20 tick = 1秒）
@@ -82,7 +82,7 @@ The old `lang/` files are not imported automatically. JAR replacements require a
 The module no longer saves translated `title` or `lines` to `config/sidebar.yml`. Each field is built-in when
 missing, `null` (the generated default), or exactly equal to a historic Chinese or English factory value (the whole list for `lines`). If you edit
 a field, your value is used for every player and is not overwritten. The framework still supplies missing settings
-on startup and maintains generated comments. `lines: []` still warns and uses built-in rows in memory.
+on startup and maintains generated comments. An empty title (`title: ''`) also uses the built-in title. `lines: []` still warns and uses built-in rows in memory.
 
 在 `plugins/UltiTools/config.yml` 设置 `language: auto` 后，命令和内置侧栏按各玩家的客户端语言显示；
 设置 `language: en` 或 `zh` 仍会强制使用该语言。控制台、日志与框架生成的配置注释使用
@@ -94,7 +94,7 @@ on startup and maintains generated comments. `lines: []` still warns and uses bu
 
 模块不再把译文写回 `config/sidebar.yml`。缺省、为 `null`（首次生成的默认值）或完全等于历史中、英文出厂值的 `title`、`lines`
 各自按内置显示（`lines` 必须整列表相等）；手改值则所有玩家原样使用，不会被覆盖。框架仍会在启动时
-补齐缺省键并维护生成注释。`lines: []` 仍会告警，并仅在内存中使用内置内容。
+补齐缺省键并维护生成注释。空字符串标题（`title: ''`）同样使用内置标题。`lines: []` 仍会告警，并仅在内存中使用内置内容。
 
 ### 颜色代码
 

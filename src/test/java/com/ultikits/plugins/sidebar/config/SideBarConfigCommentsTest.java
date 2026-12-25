@@ -9,6 +9,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import java.io.File;
 import java.io.IOException;
@@ -140,5 +142,25 @@ class SideBarConfigCommentsTest {
         load("en");
 
         assertThat(read()).as("the second start").isEqualTo(afterFirst);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Sidebar title: null or leave unset for the built-in title in each player's language; enter a value to override it for everyone (supports colour codes and placeholders)",
+            "侧边栏标题：填 null 或留空，按每个玩家的语言显示内置标题；填写自定义值则全服使用该标题（支持颜色代码和变量）"})
+    @DisplayName("an upgrade from 3.0.0 or 4.0.0 replaces the old title comment")
+    void upgradeReplacesTheFormerTitleComment(String former) throws IOException {
+        Files.createDirectories(file().getParentFile().toPath());
+        Files.writeString(file().toPath(), "# " + former + "\ntitle: 'My own title'\n");
+
+        for (String language : List.of("en", "zh")) {
+            SideBarConfig config = load(language);
+
+            assertThat(read()).doesNotContain(former);
+            String comment = commentAbove(read(), "title");
+            assertThat(comment).isEqualTo(CatalogueText.text(language, "sidebar_config_comment_title"));
+            assertThat(comment).contains("null", "''");
+            assertThat(config.getTitle()).isEqualTo("My own title");
+        }
     }
 }

@@ -5,6 +5,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- `title: ''` in `config/sidebar.yml` now shows the built-in title, the same as `null` or nothing after the colon.
+  4.0.0 refused to load the module. The limit of 32 characters is unchanged. The generated comment above `title` now
+  names all three forms, and an unedited comment from an earlier version is updated at the next start or reload. (#86)
+- `config/sidebar.yml` 中的 `title: ''` 现在显示内置标题，与 `null` 或冒号后留空相同。4.0.0 会拒绝加载本模块。
+  32 个字符的上限不变。`title` 上方的生成注释现在写明这三种写法；旧版本生成且未改动的注释会在下次启动或重载时更新。（#86）
+
 ## [4.0.0] - 2026-12-24
 
 ### Changed
