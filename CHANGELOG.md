@@ -5,15 +5,30 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.1] - 2026-12-25
+
+Requires UltiTools-API 7.8.0 or later. When updating from a version before 4.0.0, first read each of these changelog
+sections that is newer than your version, in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiSideBar/blob/v4.0.1/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiSideBar/blob/v4.0.1/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiSideBar/blob/v4.0.1/CHANGELOG.md#400---2026-12-24)
+
+需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiSideBar/blob/v4.0.1/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiSideBar/blob/v4.0.1/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiSideBar/blob/v4.0.1/CHANGELOG.md#400---2026-12-24)
 
 ### Fixed
 
 - `title: ''` in `config/sidebar.yml` now shows the built-in title, the same as `null` or nothing after the colon.
   4.0.0 refused to load the module. The limit of 32 characters is unchanged. The generated comment above `title` now
-  names all three forms, and an unedited comment from an earlier version is updated at the next start or reload. (#86)
+  names all three forms, and an unedited comment from an earlier version is updated at the next start or reload
+  (UltiKits/UltiSideBar#86).
 - `config/sidebar.yml` 中的 `title: ''` 现在显示内置标题，与 `null` 或冒号后留空相同。4.0.0 会拒绝加载本模块。
-  32 个字符的上限不变。`title` 上方的生成注释现在写明这三种写法；旧版本生成且未改动的注释会在下次启动或重载时更新。（#86）
+  32 个字符的上限不变。`title` 上方的生成注释现在写明这三种写法；旧版本生成且未改动的注释会在下次启动或重载时更新
+  （UltiKits/UltiSideBar#86）。
 
 ## [4.0.0] - 2026-12-24
 
