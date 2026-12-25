@@ -34,10 +34,12 @@ public class SideBarConfig extends AbstractConfigEntity {
     @ConfigEntry(path = "enabled", comment = "{sidebar.config.comment.enabled}")
     private boolean enabled = true;
 
-    @Pattern(regex = "(?s).*[^\\x00-\\x20].*")
-    @Size(min = 1, max = 32)
+    @Pattern(regex = "(?s)(|.*[^\\x00-\\x20].*)")
+    @Size(max = 32)
     @ConfigEntry(path = "title", comment = "{sidebar.config.comment.title}",
-            previousComments = {"Sidebar title (supports colour codes and placeholders)", "侧边栏标题（支持颜色代码和变量）"})
+            previousComments = {"Sidebar title (supports colour codes and placeholders)", "侧边栏标题（支持颜色代码和变量）",
+                    "Sidebar title: null or leave unset for the built-in title in each player's language; enter a value to override it for everyone (supports colour codes and placeholders)",
+                    "侧边栏标题：填 null 或留空，按每个玩家的语言显示内置标题；填写自定义值则全服使用该标题（支持颜色代码和变量）"})
     private String title;
 
     @Range(min = 1, max = 1200)
@@ -60,7 +62,7 @@ public class SideBarConfig extends AbstractConfigEntity {
     }
 
     public boolean hasBuiltInTitle() {
-        return title == null || SHIPPED_TITLE.equals(title) || ENGLISH_TITLE.equals(title);
+        return title == null || title.isEmpty() || SHIPPED_TITLE.equals(title) || ENGLISH_TITLE.equals(title);
     }
 
     public boolean hasBuiltInLines() {

@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @UltiToolsTest(value = UltiSideBar.class, config = @ConfigOverride(
         module = UltiSideBar.class, entity = SideBarConfig.class, key = "default-enabled", value = "false"))
@@ -209,6 +210,50 @@ class SideBarLayoutTest {
         assertStoredEntries(before);
     }
 
+    @ParameterizedTest(name = "Empty title on startup={0}")
+    @ValueSource(booleans = {true, false})
+    void emptyTitleUsesTheBuiltinTitleWithoutRewriting(boolean startup, ServerMock server) throws Exception {
+        useClientLanguage(server);
+        var yaml = ConfigDocument.parse(Files.readString(configFile()));
+        yaml.set(List.of("title"), "");
+        yaml.set(List.of("lines"), List.of("&aOperator line"));
+        Files.writeString(configFile(), yaml.render());
+        var before = storedEntries();
+        assertThat(before).containsEntry("title", "");
+
+        if (startup) {
+            var bound = new SideBarConfig();
+            bound.init(module);
+            assertThat(bound.getTitle()).isEmpty();
+            assertThat(bound.hasBuiltInTitle()).isTrue();
+            assertThat(bound.isModifiedSinceSnapshot()).isFalse();
+        }
+        module.reloadSelf();
+
+        var english = show(server, "EmptyEnglish", Locale.US);
+        var chinese = show(server, "EmptyChinese", Locale.SIMPLIFIED_CHINESE);
+        assertThat(title(english)).isEqualTo(Component.text("My Server", NamedTextColor.GOLD, TextDecoration.BOLD));
+        assertThat(title(chinese)).isEqualTo(Component.text("我的服务器", NamedTextColor.GOLD, TextDecoration.BOLD));
+        assertRow(english, "&aOperator line", 1);
+        assertRow(chinese, "&aOperator line", 1);
+        assertStoredEntries(before);
+    }
+
+    @Test
+    void titleStillAcceptsThirtyTwoCharactersAndRefusesMoreOrOnlySpaces() throws Exception {
+        writeTitle("x".repeat(32));
+        var longest = new SideBarConfig();
+        longest.init(module);
+        assertThat(longest.getTitle()).hasSize(32);
+        assertThat(longest.hasBuiltInTitle()).isFalse();
+
+        for (var refused : List.of("x".repeat(33), "   ")) {
+            writeTitle(refused);
+            assertThatThrownBy(() -> new SideBarConfig().init(module)).as("title '%s'", refused)
+                    .hasStackTraceContaining("title");
+        }
+    }
+
     @ParameterizedTest(name = "Existing values are preserved on startup={0}")
     @ValueSource(booleans = {true, false})
     void keepsExistingCommentlessCustomValuesUnchanged(boolean startup, ServerMock server) throws Exception {
@@ -267,6 +312,12 @@ class SideBarLayoutTest {
 
     private void assertStoredEntries(Map<String, Object> before) throws Exception {
         assertThat(storedEntries()).containsAllEntriesOf(before);
+    }
+
+    private void writeTitle(String title) throws Exception {
+        var yaml = ConfigDocument.parse(Files.readString(configFile()));
+        yaml.set(List.of("title"), title);
+        Files.writeString(configFile(), yaml.render());
     }
 
     private Path configFile() {
